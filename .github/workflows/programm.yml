@@ -1,0 +1,61 @@
+name: Programm bauen
+
+# Läuft jeden Tag von allein. Der zweite Termin ist die Reserve,
+# falls GitHub den ersten auslässt, und frischt kurze Quellen nochmal auf.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+    - cron: "43 14 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["sender.json", "logos/**", "seite/**", "werkzeug/**", ".github/workflows/programm.yml"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: programm
+  cancel-in-progress: false
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.seite.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Prüfungen
+        run: python3 werkzeug/pruefen.py
+      - name: Programm holen und bauen
+        run: python3 werkzeug/bauen.py --ausgabe ausgabe --zwischen zwischen --adresse "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+      - name: Fertige Datei prüfen
+        run: python3 werkzeug/pruefen.py --datei ausgabe/epg.xml.gz
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ausgabe
+      - id: seite
+        uses: actions/deploy-pages@v5
+      # GitHub schaltet Zeitpläne ab, wenn sich 60 Tage nichts am Projekt ändert.
+      # Darum kommt etwa einmal im Monat der aktuelle Stand in den Verlauf.
+      # Läuft auch, wenn vorher etwas schiefging: sonst schläft der Zeitplan nach einer langen Störung ein.
+      - name: Verlauf schreiben
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: |
+          alter=$(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 86400 ))
+          if [ "$alter" -ge 25 ]; then
+            [ -f verlauf.csv ] || echo "Datum;Sender;Sender mit Programm;Sendungen" > verlauf.csv
+            zahlen=$(python3 -c 'import json; z = json.load(open("ausgabe/stand.json"))["zahlen"]; print(z["sender"], z["mitProgramm"], z["sendungen"], sep=";")' 2>/dev/null || echo "Störung;;")
+            echo "$(date -u +%d.%m.%Y);$zahlen" >> verlauf.csv
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add verlauf.csv && git commit -m "Verlauf: Stand eingetragen"
+            git push || echo "::warning::Der Verlauf wird beim nächsten Lauf eingetragen."
+          fi

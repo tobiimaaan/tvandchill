@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0a0b">
+<title>TV&amp;Chill</title>
+<meta name="description" content="Das deutsche Fernsehprogramm mit Logos, Beschreibung, Staffel und Folge. Jeden Tag frisch.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_DE">
+<meta property="og:title" content="TV&amp;Chill">
+<meta property="og:description" content="Das deutsche Fernsehprogramm mit Logos, Beschreibung, Staffel und Folge. Jeden Tag frisch.">
+<meta property="og:url" content="https://tobiimaaan.github.io/tv-chill/">
+<meta property="og:image" content="https://tobiimaaan.github.io/tv-chill/vorschau.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Logo von TV&amp;Chill: ein Sofa aus bunten Kästchen">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="symbol-klein.png">
+<link rel="apple-touch-icon" href="symbol-start.png">
+<link rel="stylesheet" href="schrift.css">
+<style>
+:root{--bg:#0a0a0b;--surface:#151517;--surface2:#1a1a1c;--text:#f0f0f3;--soft:#9b9ba3;--blue:#009ee0;--blued:#006699;--red:#e10000;--amber:#f0a81e;
+--head:'Futura',-apple-system,system-ui,sans-serif;--body:'Open Sans',-apple-system,BlinkMacSystemFont,sans-serif;
+--line:color-mix(in srgb,var(--text) 11%,transparent);--line2:color-mix(in srgb,var(--text) 20%,transparent);
+--hell:color-mix(in srgb,var(--blue) 72%,white);--logo:122px;--rand:28px}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 14px/1.45 var(--body);-webkit-font-smoothing:antialiased;min-height:100dvh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus{outline:none}:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+.zahl{font-variant-numeric:tabular-nums}
+
+/* Kopf */
+header{padding:22px var(--rand) 0;display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;justify-content:space-between}
+h1{font:700 27px/1.05 var(--head);margin:0 0 8px}
+h1 img{display:block;height:48px;width:auto}
+#lage{margin:7px 0 0;color:var(--soft);display:flex;align-items:center;gap:8px}
+#lage i{width:9px;height:9px;border-radius:50%;background:var(--soft);flex:none}
+#lage.gut i{background:#3dbe7a}#lage.alt i{background:var(--amber)}#lage.schlecht i{background:var(--red)}
+.knoepfe{display:flex;gap:8px;flex-wrap:wrap}
+.knopf{border:1px solid var(--line2);background:var(--surface2);border-radius:8px;padding:8px 14px;font-weight:600;white-space:nowrap;transition:background .12s,border-color .12s}
+.knopf:hover{background:color-mix(in srgb,var(--text) 10%,var(--surface2))}
+.knopf:active{transform:translateY(1px)}
+.knopf.voll{background:var(--blued);border-color:var(--blued)}.knopf.voll:hover{background:color-mix(in srgb,var(--blued) 82%,white)}
+.knopf:disabled{opacity:.5;cursor:default}
+
+/* Meldung */
+#meldung{margin:18px var(--rand) 0;padding:13px 16px;border-radius:10px;border:1px solid color-mix(in srgb,var(--amber) 50%,transparent);background:color-mix(in srgb,var(--amber) 12%,var(--surface));display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+#meldung.rot{border-color:color-mix(in srgb,var(--red) 65%,transparent);background:color-mix(in srgb,var(--red) 16%,var(--surface))}
+#meldung p{margin:0;flex:1 1 300px}
+
+/* Adresse */
+.adresse{margin:20px var(--rand) 0;background:var(--blued);border-radius:14px;padding:18px 20px;display:grid;grid-template-columns:1fr auto;gap:6px 18px;align-items:center}
+.adresse h2{font:700 17px/1.2 var(--head);margin:0}
+.adresse code{font:600 17px/1.35 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.adresse .knopf{background:#fff;color:#00405f;border-color:#fff;grid-row:1/3;grid-column:2;padding:11px 18px}
+.adresse .knopf:hover{background:#e3f3fb}
+details.hilfe{margin:10px var(--rand) 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.hilfe summary{padding:12px 16px;font-weight:600;cursor:pointer;list-style-position:inside}
+details.hilfe>div{padding:2px 20px 16px;max-width:68ch}
+details.hilfe ol{margin:6px 0 12px;padding-left:22px}details.hilfe li{margin:5px 0}
+details.hilfe h3{font:700 15px/1.3 var(--head);margin:14px 0 4px}
+details.hilfe code{font:600 13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+
+/* Leiste */
+.leiste{position:sticky;top:0;z-index:5;background:var(--bg);padding:18px var(--rand) 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#suche{flex:1 1 220px;max-width:340px;background:var(--surface2);border:1px solid var(--line2);border-radius:8px;padding:9px 13px}
+#suche::placeholder{color:var(--soft)}
+#gruppe{background:var(--surface2);border:1px solid var(--line2);border-radius:8px;padding:9px 12px;max-width:100%}
+.zeit{display:none;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:var(--surface2)}
+.zeit button{border:0;background:none;padding:9px 14px;font-weight:600;color:var(--soft)}
+.zeit button[aria-pressed=true]{background:var(--blued);color:#fff}
+#anzahl{color:var(--soft);margin-left:auto}
+
+/* Liste */
+main{padding:0 var(--rand) 60px}
+.kopfzeile,.zeile{display:grid;grid-template-columns:var(--logo) minmax(120px,1fr) minmax(0,2fr) minmax(0,1.7fr) minmax(0,1.7fr);gap:18px;align-items:center}
+.kopfzeile{padding:0 12px 8px;color:var(--soft);font-weight:600;font-size:13px;border-bottom:1px solid var(--line)}
+.gruppe{font:700 19px/1.2 var(--head);margin:28px 0 8px;padding:0 12px}
+.zeile{width:100%;text-align:left;border:0;background:none;border-bottom:1px solid var(--line);padding:9px 12px;border-radius:0;content-visibility:auto;contain-intrinsic-size:auto 118px}
+.zeile:hover{background:var(--surface)}
+.zeile[aria-current=true]{background:var(--surface2);box-shadow:inset 3px 0 0 var(--blue)}
+.logo{width:var(--logo);height:52px;border-radius:8px;background:#26262a;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:7px 11px;overflow:hidden;font:700 14px/1.1 var(--head);text-align:center;color:var(--soft)}
+.logo img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+.name{font-weight:600;overflow-wrap:anywhere}
+.sendung{min-width:0}
+.sendung b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sendung.neben b{font-weight:400}
+.sendung small{color:var(--soft);font-size:12.5px}
+.sendung .folge{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sendung .text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--soft);font-size:13px;line-height:1.4;margin-top:2px}
+.sendung.leer b,.sendung.leer{color:var(--soft);font-weight:400}
+.lauf{height:3px;border-radius:2px;background:var(--line2);margin-top:6px;overflow:hidden}
+.lauf i{display:block;height:100%;background:var(--blue)}
+#nichts{padding:50px 12px;color:var(--soft);text-align:center}
+
+/* Sender-Blatt */
+#blatt{position:fixed;inset:0 0 0 auto;width:min(480px,100%);background:var(--surface);border-left:1px solid var(--line2);z-index:20;display:flex;flex-direction:column;box-shadow:-24px 0 60px rgba(0,0,0,.5);transform:translateX(105%);visibility:hidden;transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s .22s}
+#blatt.auf{transform:none;visibility:visible;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.blattkopf{padding:20px 20px 12px;display:grid;grid-template-columns:var(--logo) 1fr auto;gap:14px;align-items:center}
+.blattkopf h2{font:700 20px/1.15 var(--head);margin:0;overflow-wrap:anywhere}
+.blattkopf p{margin:3px 0 0;color:var(--soft);font-size:13px}
+.zu{width:34px;height:34px;border-radius:50%;border:1px solid var(--line2);background:var(--surface2);font-size:17px;line-height:1;align-self:start}
+#tage{display:flex;gap:6px;overflow-x:auto;padding:4px 20px 12px;scrollbar-width:none}
+#tage button{border:1px solid var(--line2);background:none;border-radius:8px;padding:6px 12px;white-space:nowrap;font-weight:600;color:var(--soft)}
+#tage button[aria-pressed=true]{background:var(--blued);border-color:var(--blued);color:#fff}
+#plan{overflow-y:auto;flex:1;padding:0 20px 30px;overscroll-behavior:contain}
+.termin{display:grid;grid-template-columns:52px 1fr;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.termin time{font-weight:600;color:var(--soft)}
+.termin.laeuft time{color:var(--hell)}
+.termin b{font-weight:600}
+.termin.vorbei{opacity:.55}
+.termin p{margin:3px 0 0;color:var(--soft);white-space:pre-line}
+.termin .folge{color:var(--text);font-weight:600;font-size:13.5px}
+.vorlesen{border:0;background:none;color:var(--hell);padding:4px 0 0;font-weight:600;font-size:13px}
+#schleier{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:15;opacity:0;pointer-events:none;transition:opacity .2s}
+#schleier.auf{opacity:1;pointer-events:auto}
+#ruf{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--text);color:var(--bg);font-weight:600;padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:.18s;z-index:40;max-width:90vw;text-align:center}
+#ruf.auf{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:1080px){.kopfzeile,.zeile{grid-template-columns:var(--logo) minmax(110px,1fr) minmax(0,2fr) minmax(0,1.6fr)}.spalte3{display:none}}
+@media (max-width:760px){
+ :root{--logo:84px;--rand:16px}
+ header{padding-top:max(18px,env(safe-area-inset-top))}
+ .kopfzeile{display:none}.zeit{display:flex;flex:1 1 100%}.zeit button{flex:1}
+ .zeile{grid-template-columns:var(--logo) minmax(0,1fr);gap:2px 13px;padding:10px 2px}
+ .zeile .logo{grid-row:1/3;height:50px;padding:6px 8px}
+ .name{font-size:13px;color:var(--soft);font-weight:600}
+ .gruppe{padding:0 2px}
+ .sendung{display:none}
+ [data-zeit="0"] .spalte1,[data-zeit="1"] .spalte2,[data-zeit="2"] .spalte3{display:block}
+ #liste .zeile[data-treffer] .spalte1,#liste .zeile[data-treffer] .spalte3{display:none}#liste .zeile[data-treffer] .spalte2{display:block}
+ .adresse{grid-template-columns:1fr}.adresse .knopf{grid-row:auto;grid-column:1;margin-top:8px}
+ .adresse code{font-size:15px}
+ #suche{max-width:none}#anzahl{margin:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><img src="logo.svg" alt="TV&amp;Chill" width="248" height="48"></h1>
+    <p id="lage" role="status"><i></i><span>Programm wird geladen …</span></p>
+  </div>
+  <div class="knoepfe">
+    <button class="knopf" id="neu">Neu laden</button>
+    <button class="knopf" id="anstossen" hidden>Update jetzt starten</button>
+  </div>
+</header>
+
+<div id="meldung" role="alert" hidden><p></p><button class="knopf"></button></div>
+
+<section class="adresse" aria-label="Deine Adresse für den Fernseher">
+  <h2>Deine Adresse für den Fernseher</h2>
+  <code id="adresse">…</code>
+  <button class="knopf" id="kopieren">Adresse kopieren</button>
+</section>
+
+<details class="hilfe">
+  <summary>So trägst du die Adresse ein</summary>
+  <div>
+    <h3>IPTV Deck am Fernseher</h3>
+    <ol>
+      <li>Öffne die Einstellungen, dann „EPG &amp; Programmführer“, dann „Programmführer-Quellen“.</li>
+      <li>Wähle „Quelle hinzufügen“ und trag die Adresse von oben ein.</li>
+      <li>Geh einen Schritt zurück und schalte „Programmführer aus meiner Playlist“ aus. Sonst mischt sich das alte Programm deines Anbieters ein.</li>
+      <li>Schalte dort „Senderlogos bevorzugt aus dem Programmführer“ ein. Dann kommen auch die Logos von hier.</li>
+    </ol>
+    <p>Leichter geht es am Handy oder Mac. Dort kannst du die Adresse einfach einfügen. Alle Geräte mit deinem IPTV-Deck-Konto übernehmen sie von selbst.</p>
+    <h3>Andere Apps</h3>
+    <p>Such in den Einstellungen nach „EPG“, „XMLTV“ oder „Programmführer“ und füg die Adresse dort ein.</p>
+    <h3>Nur die Logos</h3>
+    <p>Manche Apps wollen eine eigene Adresse für Logos. Das ist diese hier:<br><code id="logoadresse">…</code></p>
+    <button class="vorlesen" id="hilfelesen">Anleitung vorlesen</button>
+  </div>
+</details>
+
+<div class="leiste">
+  <input id="suche" type="search" placeholder="Sender oder Sendung suchen" aria-label="Sender oder Sendung suchen" autocomplete="off" spellcheck="false">
+  <select id="gruppe" aria-label="Bereich"><option value="">Alle Bereiche</option></select>
+  <div class="zeit" role="group" aria-label="Zeit">
+    <button data-z="0" aria-pressed="true">Jetzt</button><button data-z="1" aria-pressed="false">Danach</button><button data-z="2" aria-pressed="false">20:15</button>
+  </div>
+  <span id="anzahl" class="zahl"></span>
+</div>
+
+<main id="liste" data-zeit="0"></main>
+
+<div id="schleier"></div>
+<aside id="blatt" role="dialog" aria-modal="true" aria-labelledby="blattname" inert>
+  <div class="blattkopf"><div class="logo" id="blattlogo"></div><div><h2 id="blattname"></h2><p id="blattinfo"></p></div><button class="zu" id="zu" aria-label="Schließen">✕</button></div>
+  <div id="tage"></div>
+  <div id="plan" tabindex="-1"></div>
+</aside>
+<div id="ruf" role="status"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const app = window.webkit?.messageHandlers?.app;
+const BASIS = window.TVCHILL_BASIS || new URL('./', location.href).href;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const falten = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+const eng = s => falten(s).replace(/[^\p{L}\p{N}+&]/gu, '');   // „n-tv“, „SAT 1“ und „zdf neo“ sollen auch gefunden werden
+const TZ = 'Europe/Berlin';
+const fUhr = new Intl.DateTimeFormat('de-DE', {hour:'2-digit', minute:'2-digit', timeZone:TZ});
+const fTag = new Intl.DateTimeFormat('de-DE', {weekday:'short', day:'numeric', month:'numeric', timeZone:TZ});
+const fSchluessel = new Intl.DateTimeFormat('sv-SE', {timeZone:TZ});
+const uhr = t => fUhr.format(t * 1000), tagKey = t => fSchluessel.format(t * 1000);
+const jetzt = () => Date.now() / 1000;
+const tagIn = n => tagKey(Date.parse(tagKey(jetzt()) + 'T12:00:00Z') / 1000 + n * 86400);   // von Mittag aus, sonst stört die Zeitumstellung
+let stand = null, kurz = {}, zeilen = [], offen = null, blattDaten = [], blattTag = null, wartetAuf = 0, heute = '', morgen = '';
+const LAEUFT = 'Das Update läuft. Das dauert ein paar Minuten. Du kannst die Seite ruhig offen lassen.';
+
+/* ---------- Laden: in der Mac-App über die App (mit Zwischenspeicher), sonst direkt ---------- */
+const antworten = {}; let nr = 0;
+window.__antwort = (id, ok, text, ausSpeicher) => { const a = antworten[id]; if (!a) return; delete antworten[id]; ok ? a.gut({text, ausSpeicher}) : a.schlecht(new Error(text)); };
+function rufeApp(cmd, mehr = {}) { return new Promise((gut, schlecht) => { const id = ++nr; antworten[id] = {gut, schlecht}; app.postMessage({cmd, id, ...mehr}); }); }
+async function hole(pfad) {
+  if (app) { const r = await rufeApp('holen', {pfad}); return {daten: JSON.parse(r.text), alt: r.ausSpeicher}; }
+  const r = await fetch(BASIS + pfad, {cache: 'no-cache'});
+  if (!r.ok) throw new Error('Antwort ' + r.status);
+  return {daten: await r.json(), alt: false};
+}
+
+async function laden() {
+  $('#neu').disabled = true;
+  try {
+    const s = await hole('stand.json');
+    const k = await hole('daten/jetzt.json');
+    stand = s.daten; kurz = k.daten;
+    zeigeLage(s.alt); baueGruppen(); baueListe();
+    if (wartetAuf && stand.stand > wartetAuf) { wartetAuf = 0; ruf('Fertig. Das Programm ist jetzt ganz frisch.'); }
+  } catch (e) {
+    if (!stand) {
+      lage('schlecht', 'Programm nicht erreichbar');
+      $('#liste').innerHTML = '<p id="nichts">Gerade kommt kein Programm an.</p>';
+    }
+    meldung('Ich erreiche deine Adresse gerade nicht. Prüf kurz, ob dein Internet geht, und versuch es dann nochmal.', 'Nochmal versuchen', laden, true);
+  } finally { $('#neu').disabled = false; }
+}
+
+function lage(klasse, text) { const l = $('#lage'); l.className = klasse; l.querySelector('span').textContent = text; }
+function meldung(text, knopf, tun, rot) {
+  const m = $('#meldung'); m.hidden = !text; if (!text) return;
+  m.classList.toggle('rot', !!rot); m.querySelector('p').textContent = text;
+  const b = m.querySelector('button'); b.hidden = !knopf; b.textContent = knopf || ''; b.onclick = tun || null;
+}
+function zeigeLage(ausSpeicher) {
+  const alter = (jetzt() - stand.stand) / 3600, z = stand.zahlen;
+  const wann = tagKey(stand.stand) === tagIn(0) ? 'heute' : tagKey(stand.stand) === tagIn(-1) ? 'gestern' : 'am ' + fTag.format(stand.stand * 1000);
+  lage(alter < 30 ? 'gut' : alter < 54 ? 'alt' : 'schlecht', `Erneuert ${wann} um ${uhr(stand.stand)} Uhr. ${z.mitProgramm} Sender mit Programm.`);
+  $('#adresse').textContent = stand.adresse; $('#logoadresse').textContent = stand.logos;
+  const kaputt = stand.quellen.filter(q => !q.ok && !q.ruht);
+  const stossen = app ? () => anstossen() : null;
+  $('#anstossen').hidden = !app;
+  if (ausSpeicher) meldung('Ich erreiche deine Adresse gerade nicht. Du siehst den letzten gespeicherten Stand.', 'Nochmal versuchen', laden);
+  else if (wartetAuf && stand.stand <= wartetAuf) meldung(LAEUFT);
+  else if (alter >= 30) meldung('Das tägliche Update hat zuletzt nicht geklappt. Bei einzelnen Sendern kann das Programm schon fehlen.', app ? 'Update jetzt starten' : '', stossen, alter >= 54);
+  else if (kaputt.length > 2) meldung(`${kaputt.length} von ${stand.quellen.length} Programm-Quellen haben heute nicht geantwortet. Einzelne Sender können Lücken haben. Morgen versucht es TV&Chill wieder.`);
+  else meldung('');
+}
+
+/* ---------- Liste ---------- */
+function baueGruppen() {
+  const g = $('#gruppe'), alt = g.value, namen = [...new Set(stand.sender.map(s => s.gruppe))];
+  g.innerHTML = '<option value="">Alle Bereiche</option>' + namen.map(n => `<option>${esc(n)}</option>`).join('') + '<option value="!ohne">Ohne echtes Programm</option>';
+  g.value = alt; if (g.selectedIndex < 0) g.value = '';
+}
+function primetime() {  // heute 20:15; ab 22:30 Uhr schon morgen
+  const t = jetzt(), teil = Object.fromEntries(new Intl.DateTimeFormat('de-DE', {hour:'2-digit', minute:'2-digit', timeZone:TZ, hourCycle:'h23'}).formatToParts(t * 1000).map(p => [p.type, +p.value]));
+  const minuten = teil.hour * 60 + teil.minute, tag = minuten >= 1350 ? 1440 : 0;
+  const z = Math.floor(t / 60) * 60 + (1215 + tag - minuten) * 60, u = uhr(z).split(':');
+  return z + (1215 - u[0] * 60 - u[1]) * 60;   // in den Nächten der Zeitumstellung um die eine Stunde nachstellen
+}
+function logoHtml(s) {
+  return s.logo ? `<img loading="lazy" decoding="async" alt="" src="${esc(BASIS + 'logos/' + s.logo)}" onerror="this.parentNode.textContent=${esc(JSON.stringify(s.name))}">` : esc(s.name);
+}
+function sendung(p, klasse, balken) {
+  if (!p) return `<span class="sendung leer ${klasse}">Keine Angabe</span>`;
+  if (p[3]) return `<span class="sendung leer ${klasse}"><b>${esc(p[2])}</b></span>`;
+  const t = jetzt(), laeuft = balken && p[0] <= t && p[1] > t, k = p[0] > t ? tagKey(p[0]) : heute;
+  const tag = k === heute ? '' : k === morgen ? 'Morgen ' : fTag.format(p[0] * 1000) + ' ';
+  return `<span class="sendung ${klasse}"><b title="${esc(p[2])}">${esc(p[2])}</b>${p[4] ? `<span class="folge" title="${esc(p[4])}">${esc(p[4])}</span>` : ''}<small class="zahl">${tag}${uhr(p[0])} bis ${uhr(p[1])}</small>${balken && p[5] ? `<span class="text">${esc(p[5])}</span>` : ''}${laeuft ? `<span class="lauf" style="display:block"><i style="width:${Math.min(100, (t - p[0]) / (p[1] - p[0]) * 100).toFixed(1)}%"></i></span>` : ''}</span>`;
+}
+function baueListe() {
+  heute = tagIn(0); morgen = tagIn(1);
+  const q = falten($('#suche').value.trim()), qe = eng(q), gr = $('#gruppe').value, t = jetzt(), pt = primetime();
+  let html = '', letzte = null, n = 0;
+  for (const s of stand.sender) {
+    if (gr === '!ohne' ? s.n > 0 : gr && s.gruppe !== gr) continue;
+    const p = kurz[s.id] || [];
+    let i = p.findIndex(x => x[1] > t);
+    let a = i >= 0 && p[i][0] <= t ? p[i] : null, b = i >= 0 ? p[a ? i + 1 : i] : null, treffer = null;
+    if (q && !falten(s.name).includes(q) && !(qe && [s.name, ...(s.alias || [])].some(x => eng(x).includes(qe)))) {
+      treffer = p.find(x => !x[3] && x[1] > t && falten(x[2] + ' ' + (x[4] || '')).includes(q));
+      if (!treffer) continue;
+      if (treffer !== a) b = treffer;
+    }
+    if (s.gruppe !== letzte) { html += `<h2 class="gruppe">${esc(s.gruppe)}</h2>`; letzte = s.gruppe; }
+    n++;
+    html += `<button class="zeile" data-id="${esc(s.id)}"${treffer && treffer !== a ? ' data-treffer' : ''}><span class="logo">${logoHtml(s)}</span><span class="name">${esc(s.name)}</span>${sendung(a, 'spalte1', true)}${a && a[3] && !s.n ? '<span class="sendung spalte2"></span><span class="sendung spalte3"></span>' : sendung(b, 'neben spalte2') + sendung(p.find(x => x[0] <= pt && x[1] > pt), 'neben spalte3')}</button>`;
+  }
+  const war = document.activeElement?.closest?.('.zeile')?.dataset.id;
+  $('#liste').innerHTML = n ? `<div class="kopfzeile"><span></span><span>Sender</span><span>Jetzt</span><span>${q ? 'Treffer oder danach' : 'Danach'}</span><span class="spalte3">20:15 Uhr</span></div>${html}` : `<p id="nichts">Nichts gefunden. Versuch es mit einem kürzeren Wort.</p>`;
+  $('#anzahl').textContent = n === 1 ? '1 Sender' : `${n} Sender`;
+  if (war) zeile(war)?.focus({preventScroll:true});
+}
+
+/* ---------- Ein Sender ---------- */
+const zeile = id => document.querySelector(`.zeile[data-id="${CSS.escape(id)}"]`);
+const sperreHinten = zu => document.querySelectorAll('body > :not(#blatt,#schleier,#ruf,script)').forEach(x => { x.inert = zu; });
+let lauf = 0;   // damit eine späte Antwort nie beim falschen Sender landet
+async function oeffne(id) {
+  const s = stand.sender.find(x => x.id === id); if (!s) return;
+  const meiner = ++lauf; offen = id; blattTag = null; blattDaten = [];
+  $('#blattname').textContent = s.name; $('#blattlogo').innerHTML = logoHtml(s);
+  $('#blattinfo').textContent = s.n ? `Programm bis ${fTag.format(s.bis * 1000)}` : 'Kein echtes Programm';
+  $('#tage').innerHTML = ''; $('#plan').innerHTML = '<p>Wird geladen …</p>';
+  $('#blatt').inert = false; $('#blatt').classList.add('auf'); $('#schleier').classList.add('auf'); $('#zu').focus({preventScroll:true});
+  sperreHinten(true);
+  document.querySelectorAll('.zeile[aria-current]').forEach(z => z.removeAttribute('aria-current')); zeile(id)?.setAttribute('aria-current', 'true');
+  try { const neu = (await hole(`daten/sender/${s.datei}.json`)).daten; if (meiner !== lauf) return; blattDaten = neu; blattTag = tagKey(jetzt()); zeigePlan(true); }
+  catch { if (meiner === lauf) $('#plan').innerHTML = '<p>Das Programm für diesen Sender lässt sich gerade nicht laden.</p>'; }
+}
+function schliesse() {
+  if (!$('#blatt').classList.contains('auf')) return;
+  lauf++; window.speechSynthesis?.cancel(); sperreHinten(false); $('#blatt').classList.remove('auf'); $('#schleier').classList.remove('auf'); $('#blatt').inert = true;
+  const z = offen && zeile(offen); z?.removeAttribute('aria-current'); z?.focus({preventScroll:true}); offen = null;
+}
+function zeigePlan(springen) {
+  const tage = [...new Set(blattDaten.map(p => tagKey(p.s)))], t = jetzt(); heute = tagIn(0); morgen = tagIn(1);
+  if (!tage.includes(blattTag)) blattTag = tage.find(x => x >= heute) || tage[0];
+  $('#tage').innerHTML = tage.map(k => `<button data-tag="${k}" aria-pressed="${k === blattTag}">${k === heute ? 'Heute' : k === morgen ? 'Morgen' : fTag.format(new Date(k + 'T12:00:00Z'))}</button>`).join('');
+  $('#tage [aria-pressed=true]')?.scrollIntoView({block:'nearest', inline:'center'});
+  $('#plan').innerHTML = blattDaten.map((p, i) => tagKey(p.s) !== blattTag && !(blattTag === heute && p.s <= t && p.e > t) ? '' : `<div class="termin zahl ${p.e <= t ? 'vorbei' : p.s <= t ? 'laeuft' : ''}"><time>${uhr(p.s)}</time><div><b>${esc(p.t)}</b>${p.f ? `<p class="folge">${esc(p.f)}</p>` : ''}${p.o || p.fsk ? `<p>${esc([p.o, p.fsk ? `ab ${p.fsk} Jahren` : ''].filter(Boolean).join(', '))}</p>` : ''}${p.d ? `<p>${esc(p.d)}</p>` : ''}${p.m ? `<p>${esc(p.m)}</p>` : ''}${p.d ? `<button class="vorlesen" data-i="${i}">Vorlesen</button>` : ''}</div></div>`).join('') || '<p>Für diesen Tag gibt es noch kein Programm.</p>';
+  const ziel = springen && $('#plan .laeuft'); $('#plan').scrollTop = ziel ? ziel.offsetTop - $('#plan').offsetTop - 6 : 0;
+}
+
+/* ---------- Kleinkram ---------- */
+let rufUhr; function ruf(text) { const r = $('#ruf'); r.textContent = text; r.classList.add('auf'); clearTimeout(rufUhr); rufUhr = setTimeout(() => r.classList.remove('auf'), 3200); }
+async function kopiere(text) {
+  try { if (app) await rufeApp('kopieren', {text}); else await navigator.clipboard.writeText(text); ruf('Kopiert. Jetzt am Fernseher oder Handy einfügen.'); }
+  catch { getSelection().selectAllChildren($('#adresse')); ruf('Markiert. Jetzt noch kopieren.'); }
+}
+function vorlesen(text) {
+  if (!('speechSynthesis' in window)) return;
+  if (speechSynthesis.speaking) { speechSynthesis.cancel(); if (vorlesen.text === text) { vorlesen.text = null; return; } }   // nochmal gedrückt: Stopp
+  vorlesen.text = text;
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; speechSynthesis.speak(u);
+}
+async function anstossen() {
+  const b = $('#anstossen'); if (b.disabled) return; b.disabled = true; meldung('Das Update wird gestartet …');
+  try {
+    await rufeApp('anstossen'); wartetAuf = stand?.stand || jetzt() - 300;
+    meldung(LAEUFT);
+    const start = Date.now();
+    while (wartetAuf && Date.now() - start < 12 * 60e3) {
+      await new Promise(r => setTimeout(r, 20000));
+      try { const s = await hole('stand.json'); if (!s.alt && s.daten.stand > wartetAuf) { await laden(); break; } } catch {}
+    }
+    if (wartetAuf) { wartetAuf = 0; meldung('Das Update ist noch nicht fertig. Schau später nochmal nach oder starte es neu.', 'Nochmal starten', anstossen); }
+  } catch (e) { meldung(e.message, 'Nochmal versuchen', anstossen, true); }
+  finally { b.disabled = false; }
+}
+$('#liste').addEventListener('click', e => { const z = e.target.closest('.zeile'); if (z) oeffne(z.dataset.id); });
+$('#tage').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { blattTag = b.dataset.tag; zeigePlan(blattTag === tagKey(jetzt())); $('#tage [aria-pressed=true]')?.focus({preventScroll:true}); } });
+$('#plan').addEventListener('click', e => { const b = e.target.closest('.vorlesen'); if (b) { const p = blattDaten[b.dataset.i]; vorlesen([`${uhr(p.s)} Uhr`, p.t, p.f, p.o, p.d].filter(Boolean).join('. ')); } });
+$('#hilfelesen').onclick = e => vorlesen(e.target.parentNode.innerText.replace(/https?:\S+/g, '').replace('Anleitung vorlesen', ''));
+$('#zu').onclick = $('#schleier').onclick = schliesse;
+// Die Adresse steht fest, auch wenn das Programm gerade nicht lädt
+$('#adresse').textContent = BASIS + 'epg.xml.gz'; $('#logoadresse').textContent = BASIS + 'logos.txt';
+$('#kopieren').onclick = () => kopiere($('#adresse').textContent);
+$('#neu').onclick = laden; $('#anstossen').onclick = anstossen;
+let tipp; $('#suche').addEventListener('input', () => { clearTimeout(tipp); tipp = setTimeout(() => stand && baueListe(), 120); });
+$('#gruppe').onchange = () => { baueListe(); scrollTo({top: Math.min(scrollY, $('.leiste').offsetTop)}); };
+$('.zeit').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('#liste').dataset.zeit = b.dataset.z; document.querySelectorAll('.zeit button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') schliesse();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); schliesse(); $('#suche').focus(); $('#suche').select(); }
+});
+window.tvchill = {laden, suche: () => { schliesse(); $('#suche').focus(); $('#suche').select(); }, kopieren: () => $('#kopieren').click(), anstossen};
+setInterval(() => { if (stand && !document.hidden && !$('#blatt').classList.contains('auf')) { const y = scrollY; baueListe(); scrollTo(0, y); } }, 60000);
+setInterval(() => { if (!document.hidden) laden(); }, 3 * 3600e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && stand && jetzt() - stand.stand > 26 * 3600) laden(); });
+laden();
+</script>
+</body>
+</html>

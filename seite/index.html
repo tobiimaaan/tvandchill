@@ -316,7 +316,7 @@ function zeigeLage(ausSpeicher) {
   else if (dienst?.laeuft) { meldung(LAEUFT); beobachte(); }
   else if (dienst?.fehler) meldung(`Das letzte Update hat nicht geklappt. ${dienst.fehler} TV&Chill versucht es bald von allein nochmal.`, 'Update jetzt starten', stossen, alter >= 54);
   else if (alter >= 30) meldung(LOKAL ? 'Das Programm ist schon etwas älter. Der Computer war wohl länger aus.' : 'Das tägliche Update hat zuletzt nicht geklappt. Bei einzelnen Sendern kann das Programm schon fehlen.', kannStarten ? 'Update jetzt starten' : '', stossen, alter >= 54);
-  else if (kaputt.length > 2) meldung(`${kaputt.length} von ${stand.quellen.length} Programm-Quellen haben heute nicht geantwortet. Einzelne Sender können Lücken haben. Morgen versucht es TV&Chill wieder.`);
+  else if (kaputt.length > 2) meldung(`${kaputt.length} von ${stand.quellen.length} Programm-Quellen haben heute nicht geantwortet. Einzelne Sender können Lücken haben. TV&Chill versucht es bald wieder.`);
   else meldung('');
 }
 

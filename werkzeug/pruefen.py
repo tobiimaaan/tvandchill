@@ -79,6 +79,13 @@ class Regeln(unittest.TestCase):
             f.write('<tv><channel id="a"/><programme channel="a" start="20261227100000 +0100" stop="20261227110000 +0100"><title>Gut &amp; schön</title></programme><programme channel="a" sta')
         d, fehler = b.lies_quelle(f.name, {"a"}, T0, T0 + 86400); os.unlink(f.name)
         self.assertEqual(d["a"][0]["t"], "Gut & schön"); self.assertTrue(fehler)
+    def test_verpackung(self):
+        """Ungepackt, einmal gepackt und auf dem Weg noch einmal gepackt: Es kommt immer dasselbe an"""
+        x = b"<tv/>" * 9
+        with tempfile.TemporaryDirectory() as o:
+            for inhalt in (x, gzip.compress(x), gzip.compress(gzip.compress(x)), b""):
+                with open(os.path.join(o, "q"), "wb") as f: f.write(inhalt)
+                with b.oeffne(os.path.join(o, "q")) as f: self.assertEqual(f.read(), x if inhalt else b"")
     def test_sonderzeichen(self):
         self.assertEqual(b.sauber("a\x00b\x0b  c\n\n d"), "ab c\nd"); self.assertTrue(b.sauber("wort " * 300, 100).endswith("…"))
 

@@ -6,7 +6,7 @@ Ohne Zusatz:   startet TV&Chill im Hintergrund und öffnet die Übersicht im Bro
   --beenden    beendet das laufende TV&Chill
   --lage       zeigt die Adresse für den Fernseher und wann zuletzt erneuert wurde
 
-Einmal am Tag wird das Programm neu geholt. Im Heimnetz liegt es dann unter
+Etwa alle vier Stunden wird das Programm neu geholt. Im Heimnetz liegt es dann unter
 http://<dieser-computer>:8787/epg.xml.gz
 
 Eigene Senderliste: eine Datei sender.json in den Daten-Ordner legen, eigene Bilder dort in logos/.
@@ -14,11 +14,11 @@ Braucht nur Python ab 3.9, keine Zusatz-Pakete.
 """
 from __future__ import annotations
 import argparse, gzip, http.client, http.server, ipaddress, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser, zlib
-from datetime import datetime, timedelta
+from datetime import datetime
 from email.utils import formatdate
 from urllib.parse import unquote, urlsplit
 
-VERSION = "1.1"
+VERSION = "1.2"
 FERTIG = bool(getattr(sys, "frozen", False))                       # als fertige App gepackt?
 WURZEL = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLATZ = "http://tvandchill.invalid/"                               # steht in den gebauten Dateien, beim Ausliefern kommt die echte Adresse hinein
@@ -137,6 +137,13 @@ def eigene_liste() -> float:
 
 QUELLEN = ("freeepg", "iptvepg", "epgshareDE", "epgshareAT", "epgshareCH", "pluto", "samsung")
 
+def bauwerkzeug():
+    """werkzeug/bauen.py, wird erst geladen, wenn es gebraucht wird"""
+    ordner = os.path.join(WURZEL, "werkzeug")
+    if ordner not in sys.path: sys.path.insert(0, ordner)
+    import bauen
+    return bauen
+
 def pruefe_liste():
     """Schreibfehler in der eigenen Senderliste so melden, dass man sie findet."""
     if not eigene_liste(): return
@@ -145,6 +152,7 @@ def pruefe_liste():
         with open(os.path.join(DATEN, "sender.json"), encoding="utf-8-sig") as f: x = json.load(f)
     except json.JSONDecodeError as e: raise RuntimeError(f"{wo} ist ein Schreibfehler in Zeile {e.lineno} oder kurz davor. Oft ist es ein Komma zu viel oder zu wenig.") from None
     except (OSError, UnicodeDecodeError): raise RuntimeError("Deine eigene sender.json ist nicht lesbar. Speicher sie als normalen Text (UTF-8) und prüf, ob jeder sie lesen darf.") from None
+    dateiname, dateien = bauwerkzeug().dateiname, {}
     liste = x.get("sender") if isinstance(x, dict) else None
     if not isinstance(liste, list) or not liste: raise RuntimeError(f"{wo} fehlt die Liste „sender“.")
     ids = set()
@@ -158,8 +166,12 @@ def pruefe_liste():
         for k in {s["id"].lower(), (s.get("kennung") or s["id"]).lower()}:
             if k in ids: raise RuntimeError(f"{wer} kommt die Kennung {k} zum zweiten Mal vor. Groß oder klein geschrieben macht keinen Unterschied.")
             ids.add(k)
-        for q in [q for k in ("quellen", "infos") for q in (s.get(k) or [])]:
-            if not isinstance(q, list) or len(q) not in (2, 3) or not all(isinstance(y, str) for y in q[:2]): raise RuntimeError(f"{wer} stimmt eine Quelle nicht. Richtig ist zum Beispiel [\"freeepg\", \"ZDF.de\"].")
+        if (d := dateien.setdefault(dateiname(s["id"]), s["id"])) != s["id"]: raise RuntimeError(f"{wer} ist die „id“ {s['id']} fast gleich wie {d}. Punkte, Striche und Leerzeichen machen keinen Unterschied. Nimm für einen der beiden eine andere.")
+        if not isinstance(s.get("alias", []), list) or not all(isinstance(y, str) for y in s.get("alias", [])): raise RuntimeError(f"{wer} stimmt die Angabe „alias“ nicht. Die Namen gehören in eckige Klammern, zum Beispiel \"alias\": [\"ZDF HD\"].")
+        for k in ("titel", "hinweis", "logo"):
+            if not isinstance(s.get(k) or "", str): raise RuntimeError(f"{wer} gehört die Angabe „{k}“ in Anführungszeichen.")
+        for q in [q for k in ("quellen", "infos") for q in (s.get(k, []) if isinstance(s.get(k, []), list) else [None])]:
+            if not isinstance(q, list) or len(q) not in (2, 3) or not all(isinstance(y, str) for y in q[:2]) or len(q) == 3 and not isinstance(q[2], (int, float)): raise RuntimeError(f"{wer} stimmt eine Quelle nicht. Richtig ist zum Beispiel [\"freeepg\", \"ZDF.de\"].")
             if q[0] not in QUELLEN: raise RuntimeError(f"{wer} steht eine unbekannte Quelle: {q[0]}. Es gibt {', '.join(QUELLEN)}.")
 
 def baue(ziel: str) -> int:
@@ -172,8 +184,7 @@ def baue(ziel: str) -> int:
         import certifi
         os.environ.setdefault("SSL_CERT_FILE", certifi.where())
     except ImportError: pass
-    sys.path.insert(0, os.path.join(WURZEL, "werkzeug"))
-    import bauen
+    bauen = bauwerkzeug()
     eigene, alte = os.path.join(DATEN, "sender.json"), staende()
     arg = ["--projekt", WURZEL, "--ausgabe", ziel, "--zwischen", os.path.join(DATEN, "zwischen"), "--adresse", PLATZ, "--nur-daten",
            "--letzter", os.path.join(alte[0], "epg.xml.gz") if alte else os.path.join(DATEN, "gibt-es-noch-nicht")]
@@ -183,7 +194,7 @@ def baue(ziel: str) -> int:
     if ergebnis == 0:
         with open(os.path.join(ziel, "stand.json"), encoding="utf-8") as f: q = json.load(f)["quellen"]
         with open(eigene if os.path.exists(eigene) else os.path.join(WURZEL, "sender.json"), encoding="utf-8-sig") as f: braucht = any(s.get("quellen") or s.get("infos") for s in json.load(f)["sender"])
-        if braucht and not any(x["ok"] for x in q): return 2       # keine einzige Quelle erreicht: bald nochmal versuchen, nicht erst morgen
+        if braucht and not any(x["ok"] for x in q): return 2       # keine einzige Quelle erreicht: bald nochmal versuchen, nicht erst in vier Stunden
         teile_schreiben(ziel)
         open(os.path.join(ziel, "fertig"), "w").close()
     return ergebnis
@@ -213,7 +224,7 @@ def packe(ordner: str, basis: str) -> bytes:
 
 
 class Dienst:
-    """Holt das Programm einmal am Tag und merkt sich, wie es gelaufen ist."""
+    """Holt das Programm alle paar Stunden und merkt sich, wie es gelaufen ist."""
     def __init__(self):
         self.laeuft, self.fehler, self.versuche = False, "", 0
         self.sofort, self.ende = threading.Event(), threading.Event()
@@ -227,19 +238,18 @@ class Dienst:
         except (OSError, ValueError, IndexError): return 0
 
     def plan(self) -> float:
-        """Zwischen vier und sechs Uhr früh, bei jedem zu einer anderen Minute. War der Computer da aus, dann gleich nach dem Einschalten."""
+        """Etwa alle vier Stunden, bei jedem zu einer anderen Minute: Manche Quellen reichen nur fünf Stunden weit.
+        War der Computer da aus, dann gleich nach dem Einschalten."""
         s = staende()
         if not s: return 0
-        letzter = datetime.fromtimestamp(int(os.path.basename(s[0])))
-        if letzter > datetime.now() + timedelta(hours=1): return 0  # die Uhr ging falsch
-        t = letzter.replace(hour=4, minute=0, second=0, microsecond=0) + timedelta(minutes=random.randrange(120))
-        while t < letzter + timedelta(hours=8): t += timedelta(days=1)
-        return t.timestamp()
+        letzter = int(os.path.basename(s[0]))
+        if letzter > time.time() + 3600: return 0                   # die Uhr ging falsch
+        return letzter + random.randrange(210, 240) * 60
 
     def schleife(self):
         while not self.ende.is_set():
             try:
-                if self.naechstes > time.time() + 40 * 3600: self.naechstes = self.plan()      # die Uhr wurde zurückgestellt
+                if self.naechstes > time.time() + 6 * 3600: self.naechstes = self.plan()      # die Uhr wurde zurückgestellt
                 if self.sofort.is_set() or time.time() >= self.naechstes or eigene_liste() != self.liste:
                     self.sofort.clear(); self.einmal()
             except Exception as e: notiz(f"Fehler: {e}")           # die Schleife darf nie stehen bleiben
@@ -306,6 +316,13 @@ class Seite(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *a): pass
 
+    def parse_request(self) -> bool:
+        """Schickt eine Anfrage einen Text mit, ist danach die Verbindung zu Ende. Sonst könnte eine fremde Webseite hinten
+        an ihren Text einen zweiten Befehl hängen, und der sähe aus wie von unserer eigenen Seite."""
+        gut = super().parse_request()
+        if gut and (self.command not in ("GET", "HEAD") or self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding")): self.close_connection = True
+        return gut
+
     def hier(self) -> bool:
         """Sitzt jemand direkt an diesem Computer? Hinter einem Reverse Proxy sähe jeder Besucher so aus, darum zählt auch der Name in der Adresszeile."""
         name = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
@@ -313,7 +330,7 @@ class Seite(http.server.BaseHTTPRequestHandler):
 
     def antwort(self, code: int, inhalt: bytes, typ: str, kopf: dict | None = None):
         self.send_response(code)
-        for k, v in {"Content-Type": typ, "Content-Length": str(len(inhalt)), "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache", **(kopf or {})}.items(): self.send_header(k, v)
+        for k, v in {"Content-Type": typ, "Content-Length": str(len(inhalt)), "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Cache-Control": "no-cache", **({"Connection": "close"} if self.close_connection else {}), **(kopf or {})}.items(): self.send_header(k, v)
         self.end_headers()
         if self.command == "HEAD": return
         for i in range(0, len(inhalt), 1 << 16): self.wfile.write(inhalt[i:i + (1 << 16)])      # so gilt die Zeitgrenze je Stück, auch langsame Fernseher bekommen alles

@@ -2,7 +2,7 @@
 # TV&Chill auf Linux, Raspberry Pi oder Homeserver einrichten.
 #   ./installieren.sh              einrichten oder auf die neue Version bringen
 #   ./installieren.sh --entfernen  wieder entfernen
-# Danach startet es bei jedem Einschalten von allein und holt einmal am Tag das Programm.
+# Danach startet es bei jedem Einschalten von allein und holt alle vier Stunden das Programm.
 set -eu
 HIER="$(cd "$(dirname "$0")" && pwd)"
 ZIEL=/opt/tvandchill

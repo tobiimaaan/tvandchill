@@ -1,11 +1,10 @@
 name: Programm bauen
 
-# Läuft jeden Tag von allein. Der zweite Termin ist die Reserve,
-# falls GitHub den ersten auslässt, und frischt kurze Quellen nochmal auf.
+# Läuft alle vier Stunden von allein: Pluto TV und Samsung TV Plus liefern ihr Programm nur 5 bis 15 Stunden im Voraus.
+# Lässt GitHub einen Termin aus, holt der nächste es nach.
 on:
   schedule:
-    - cron: "23 3 * * *"
-    - cron: "43 14 * * *"
+    - cron: "23 3,7,11,15,19,23 * * *"
   workflow_dispatch:
   push:
     branches: [main]

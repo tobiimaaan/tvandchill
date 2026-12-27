@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TV&Chill: baut einmal am Tag das Fernsehprogramm.
+"""TV&Chill: baut mehrmals am Tag das Fernsehprogramm.
 
 Liest sender.json, holt die öffentlichen Programm-Quellen, sucht für jeden Sender
 das beste Programm heraus und schreibt alles in den Ausgabe-Ordner:
@@ -16,6 +16,7 @@ import argparse, gzip, json, os, re, shutil, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape, quoteattr
 from zoneinfo import ZoneInfo
@@ -88,7 +89,7 @@ def hole(name: str, url: str, ziel: str, versuche: int = 3) -> dict:
     fehler = ""
     for n in range(versuche):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; epg-fetch/1.0)"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; epg-fetch/1.0)", "Accept-Encoding": "gzip"})      # FreeEPG: 11 statt 68 MB
             gesamt, anfang = 0, time.time()
             with urllib.request.urlopen(req, timeout=60) as r, open(ziel + ".teil", "wb") as f:
                 while block := r.read1(1 << 18):
@@ -111,10 +112,12 @@ def hole(name: str, url: str, ziel: str, versuche: int = 3) -> dict:
                 time.sleep(4 * (n + 1))
     return {"ok": False, "fehler": fehler}
 
+@contextmanager
 def oeffne(pfad: str):
+    """Packt aus, wenn nötig auch zweimal: Mancher Server verpackt eine fertige .gz für den Weg noch einmal."""
     with open(pfad, "rb") as f:
-        gz = f.read(2) == b"\x1f\x8b"
-    return gzip.open(pfad) if gz else open(pfad, "rb")
+        while f.peek(2)[:2] == b"\x1f\x8b": f = gzip.GzipFile(fileobj=f, mode="rb")
+        yield f
 
 def lies_quelle(pfad: str, gesucht: set[str], von: int, bis: int, wissen: ez.Folgenwissen | None = None, unsicher: bool = False) -> tuple[dict, str]:
     """Nur die gesuchten Sender lesen. Bricht die Datei ab, bleibt das bis dahin Gelesene."""

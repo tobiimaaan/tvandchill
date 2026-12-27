@@ -65,6 +65,25 @@ class Zuhause(unittest.TestCase):
         alt, t.DOCKER = t.DOCKER, True
         try: self.assertEqual(self.hole("/lokal/beenden", "localhost:8787", "POST", X_TVChill="1")[0], 403)
         finally: t.DOCKER = alt
+    def test_angehaengter_befehl(self):
+        """Eine fremde Webseite darf nur einfachen Text schicken. Hängt sie daran einen zweiten Befehl, bleibt er ungelesen"""
+        import socket
+        echt = b"POST /lokal/erneuern HTTP/1.1\r\nHost: localhost:8787\r\nX-TVChill: 1\r\nContent-Length: 0\r\n\r\n"
+        def sende(kopf, text):
+            with socket.create_connection(("127.0.0.1", self.s.server_port), timeout=5) as c:
+                r = b""
+                try:
+                    c.sendall(kopf.replace(b"LAENGE", str(len(text)).encode()) + text)
+                    while x := c.recv(65536): r += x
+                except ConnectionError: pass                             # der Rest wurde weggeworfen, genau so soll es sein
+            return r
+        for kopf, text in ((b"POST /x HTTP/1.1\r\nHost: localhost:8787\r\nContent-Type: text/plain\r\nContent-Length: LAENGE\r\n\r\n", b"x" * 4096 + echt), (b"POST /x HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n", echt),
+                           (b"GET /stand.json HTTP/1.1\r\nHost: x\r\nContent-Length: LAENGE\r\n\r\n", echt)):
+            r = sende(kopf, text); self.assertLessEqual(r.count(b"HTTP/1.1 "), 1); self.assertFalse(self.d.sofort.is_set(), kopf)
+        self.assertEqual(sende(echt, b"").count(b"HTTP/1.1 200"), 1); self.assertTrue(self.d.sofort.is_set()); self.d.sofort.clear()      # der echte Knopf geht weiter
+        c = http.client.HTTPConnection("127.0.0.1", self.s.server_port, timeout=10)      # und normales Laden behält seine Verbindung
+        for _ in range(2): c.request("GET", "/logos.txt"); r = c.getresponse(); r.read(); self.assertIsNone(r.getheader("Connection")); self.assertEqual(r.getheader("X-Frame-Options"), "DENY")
+        c.close()
     def test_lage(self):
         x = json.loads(self.hole("/lokal.json", "192.168.1.20:8787")[1]); self.assertEqual((x["lokal"], x["adresse"]), (1, "http://192.168.1.20:8787/")); self.assertGreater(x["stand"], 0)
         alt, t.heim_ip = t.heim_ip, lambda: ""
@@ -75,7 +94,7 @@ class Zuhause(unittest.TestCase):
         finally: t.heim_ip = alt
     def test_plan(self):
         for i in range(40):
-            n = t.datetime.fromtimestamp(self.d.plan()); self.assertIn(n.hour, (4, 5)); self.assertGreater(n.timestamp(), time.time() + 7 * 3600); self.assertLess(n.timestamp(), time.time() + 33 * 3600)
+            n = self.d.plan() - int(os.path.basename(t.staende()[0])); self.assertGreaterEqual(n, 3.5 * 3600); self.assertLess(n, 4 * 3600)      # Samsung reicht nur fünf Stunden weit
         alt, t.staende = t.staende, lambda: []
         try: self.assertEqual(self.d.plan(), 0)
         finally: t.staende = alt
@@ -99,6 +118,11 @@ class Zuhause(unittest.TestCase):
             self.assertEqual(pruefe([gut]), ""); self.assertEqual(pruefe("\ufeff" + json.dumps({"sender": [gut]})), "")      # Windows-Editor setzt ein unsichtbares Zeichen davor
             self.assertIn("Zeile 3", pruefe('{"sender": [\n{"id": "A"}\n,]}')); self.assertIn("fehlt die Liste", pruefe("[]")); self.assertIn("„art“", pruefe([{**gut, "art": "quatsch"}]))
             self.assertIn("beim 2. Sender (A)", pruefe([gut, gut])); self.assertIn("„name“", pruefe([{**gut, "name": ""}])); self.assertIn("beim 1. Sender", pruefe(["x"])); self.assertIn("Quelle", pruefe([{**gut, "quellen": ["freeepg"]}])); self.assertIn("freepg", pruefe([{**gut, "quellen": [["freepg", "ZDF.de"]]}]))
+            self.assertIn("„alias“", pruefe([{**gut, "alias": "ZDF HD"}])); self.assertIn("„alias“", pruefe([{**gut, "alias": None}])); self.assertIn("„alias“", pruefe([{**gut, "alias": [5]}])); self.assertEqual(pruefe([{**gut, "alias": ["ZDF HD"], "titel": None}]), "")
+            for k in ("titel", "hinweis", "logo"): self.assertIn(f"„{k}“", pruefe([{**gut, k: 5}]))
+            self.assertIn("A-de fast gleich wie A.de", pruefe([gut, {**gut, "id": "A-de", "name": "B"}])); self.assertEqual(pruefe([gut, {**gut, "id": "A+.de", "name": "A+"}]), "")
+            for q in ("freeepg", {}, None, [["freeepg", "ZDF.de", "1"]]): self.assertIn("Quelle", pruefe([{**gut, "quellen": q}]), q)
+            self.assertEqual(pruefe([{**gut, "quellen": [["freeepg", "ZDF.de", 1.5]]}]), "")
             self.assertGreater(t.eigene_liste(), 0)
         finally: os.remove(pfad)
         t.pruefe_liste(); self.assertEqual(t.eigene_liste(), 0)

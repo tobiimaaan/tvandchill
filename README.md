@@ -6,7 +6,7 @@
 </h1>
 
 Eine digitale TV-Zeitung (EPG) für alle deutschen Sender. Mit Logos, Beschreibung, Staffel und Folge. Beim Sport steht dabei, ob es **Live** ist oder ein **Replay**.
-Sie erneuert sich jeden Tag von allein.
+Sie erneuert sich mehrmals am Tag von allein.
 
 ![So sieht TV&Chill aus](marke/uebersicht.png)
 
@@ -31,7 +31,7 @@ Du willst es nicht selbst machen? Dann lass dir von einer KI helfen: [Fertige Te
 5. Geh oben auf „Actions“, links auf „Programm bauen“, dann rechts auf „Run workflow“ und nochmal auf den grünen Knopf.
 6. Nach etwa zwei Minuten kommt ein grüner Haken. Klick den Lauf an. Unten steht deine Adresse.
 
-Ab jetzt holt GitHub jeden Tag von allein das neue Programm.
+Ab jetzt holt GitHub alle vier Stunden von allein das neue Programm.
 
 > Steht dort schon ein Lauf mit rotem Kreuz? Das ist normal. Da war Schritt 4 noch nicht gemacht.
 

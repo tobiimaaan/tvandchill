@@ -47,7 +47,7 @@ curl -fsSL "https://$ICH.github.io/tvandchill/epg.xml.gz" | gzip -dc | grep -c "
 
 Es sollten mehrere zehntausend Einträge sein. Adresse für den Fernseher: `https://<name>.github.io/tvandchill/epg.xml.gz`. Übersicht zum Anschauen: dieselbe Adresse ohne `epg.xml.gz`.
 
-Der Lauf startet danach täglich von allein (`.github/workflows/programm.yml`). Schlägt einer fehl, bleibt der letzte gute Stand online.
+Der Lauf startet danach alle vier Stunden von allein (`.github/workflows/programm.yml`). Schlägt einer fehl, bleibt der letzte gute Stand online.
 
 **Link geheim halten (empfehlenswert):** Ohne weiteres Zutun kann jeder die Adresse erraten, der den GitHub-Namen kennt. Mit dem Geheimnis `GEHEIMES_WORT` liegt alles in einem Unterordner mit diesem Namen, und vorne steht nur eine Begrüßung. Erlaubt sind 8 bis 60 Zeichen: `a-z`, `0-9` und Bindestrich.
 

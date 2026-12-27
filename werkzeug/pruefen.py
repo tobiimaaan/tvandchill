@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Prüfungen für TV&Chill.
 Ohne Angabe: Rechenregeln und sender.json prüfen.  Mit --datei: eine fertige epg.xml.gz prüfen."""
-import argparse, gzip, json, os, re, sys, tempfile, unittest
+import argparse, copy, gzip, json, os, re, sys, tempfile, unittest
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bauen as b
 import einzelheiten as ez
+import uebertragung as ut
 HIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 H = 3600
 T0 = int(datetime(2026, 12, 27, 0, 0, tzinfo=b.BERLIN).timestamp())
@@ -61,7 +62,7 @@ class Regeln(unittest.TestCase):
     def test_serienmarathon_ist_kein_versatz(self):
         a = reihe(0, ["Two and a Half Men"] * 20); self.assertEqual(b.zeitversatz(a, reihe(1, ["Two and a Half Men"] * 20)), 0)
     def test_platzhalter(self):
-        for t in ("Sendepause", "Station Off Air", "D+ Event", "myTeamTV: Momentan kein Programm", "Beyblade Burst Programming", "Aktuell keine UHD-Sendung im Programm"):
+        for t in ("Sendepause", "Station Off Air", "D+ Event", "myTeamTV: Momentan kein Programm", "Beyblade Burst Programming", "blue Sport 1 Live(lang=)", "Aktuell keine UHD-Sendung im Programm"):
             self.assertTrue(b.PLATZHALTER.search(t), t)
         for t in ("Tagesschau", "Tatort", "Das Programm der Woche", "Programmhinweise", "No Time to Die", "Pause", "TBA Records Live"):
             self.assertFalse(b.PLATZHALTER.search(t), t)
@@ -138,6 +139,108 @@ class Einzelheiten(unittest.TestCase):
         self.assertEqual([x["f"][1] for x in l["x"][:8]], list(range(1, 9))); self.assertEqual(l["x"][8]["f"], [3, None, None]); self.assertEqual(l["x"][9]["f"], [2, None, None]); self.assertFalse(any("g" in x for x in l["x"]))
     def test_arten(self):
         self.assertEqual(ez.arten(["Series", "Animated", "Série d'animation"]), ["Serie", "Animation"]); self.assertEqual(ez.arten(["Entertainment _ Animation"]), ["Unterhaltung", "Animation"])
+
+class LiveOderReplay(unittest.TestCase):
+    """Vor dem Titel steht „Live“ oder „Replay“, aber nur wenn es sicher ist"""
+    def titel(self, *kanaele, namen=None):
+        """Je Sender: (Programm, weitere Listen). Gibt die fertigen Titel zurück."""
+        sender = [{"id": str(i), "name": (namen or {}).get(i, f"Sky Sport {i}"), "gruppe": "Sport" if i not in (namen or {}) else "Allgemein"} for i in range(len(kanaele))]
+        ut.eintragen(sender, {str(i): k[0] for i, k in enumerate(kanaele)}, {str(i): list(k[1:]) for i, k in enumerate(kanaele)})
+        return [[x["t"] for x in k[0]] for k in kanaele]
+    def test_zeichen(self):
+        for t in ("Live PL: A - B", "LIVE Rögle BK - HV71", "LIVE: Köln - Bremen", "Darts Live - WM", "NFL LIVE - Football"): self.assertEqual(ut.zeichen(t, "", "", False), "L", t)
+        for t in ("Es folgt: LIVE PL", "Es folgt Live Eishockey: NHL", "NFL GameDay Live", "PL: A - B", "Deliverance"): self.assertEqual(ut.zeichen(t, "", "", False), "", t)
+        self.assertEqual(ut.zeichen("Rennen", "Live delayed Part 3", "", False), ""); self.assertEqual(ut.zeichen("Rennen", "", "", True), "L")
+        self.assertEqual(ut.zeichen("Le Mans", "", "Live-Übertragung der 24 Stunden von Le Mans.", False), "")      # steht dort auch bei Wiederholungen
+        for d in ("(Wh. v. 23.12.26) Galatasaray - Musspor", "SHL (27. Spieltag) (Wiederholung vom 30.12.26).", "A - B | 21. Spieltag | Das Spiel in voller Länge."): self.assertEqual(ut.zeichen("A - B", "", d, False), "R", d)
+        self.assertEqual(ut.zeichen("Wiederholung: FIFA WM 2026 USA - Paraguay", "", "", False), "R")
+    def test_titel(self):
+        for wort, t, soll in (("Replay", "PL: Hull City - FC Liverpool", "Replay PL: Hull City - FC Liverpool"), ("Replay", "HV71 - Örebro HK", "Replay: HV71 - Örebro HK"), ("Live", "LIVE Rögle BK - HV71", "Live: Rögle BK - HV71"),
+                              ("Live", "Live PL: A - B", "Live PL: A - B"), ("Replay", "Wiederholung: FIFA WM 2026 USA - Paraguay", "Replay: FIFA WM 2026 USA - Paraguay"), ("Replay", "Replay PL: A - B", "Replay PL: A - B"), ("Live", "FIS Ski Alpin Weltcup", "Live: FIS Ski Alpin Weltcup")):
+            self.assertEqual(ut.davor(wort, t), soll)
+    def test_erst_live_dann_replay(self):
+        a = [p(1, 3, "Live PL: Hull City - FC Liverpool, 17. Spieltag", w="L"), p(5, 7, "PL: Hull City - FC Liverpool, 17. Spieltag", w="N"), p(8, 9, "PL: PL Stories (Pep)", w="N"), p(9, 10, "BL: SC Freiburg - Hinrunde 26-27", w="N"), p(10, 11, "BL: Dein Spieltags-Sprint (14)", w="N"), p(11, 12, "Es folgt: LIVE PL")]
+        self.assertEqual(self.titel((a,))[0], ["Live PL: Hull City - FC Liverpool, 17. Spieltag", "Replay PL: Hull City - FC Liverpool, 17. Spieltag", "PL: PL Stories (Pep)", "BL: SC Freiburg - Hinrunde 26-27", "BL: Dein Spieltags-Sprint (14)", "Es folgt: LIVE PL"])
+    def test_eine_quelle_sagt_live(self):
+        """„Live“ gewinnt: egal ob es eine andere Quelle oder ein anderer Sender meldet"""
+        a, q = [p(1, 3, "Fußball: Premier League", u="Hull City - FC Liverpool, 17. Spieltag", w="N")], [p(1.05, 3, "Live: PL", w="L")]
+        self.assertEqual(self.titel((a, q))[0], ["Live Fußball: Premier League"])
+        a, c = [p(1, 3, "Hull City - FC Liverpool, 17. Spieltag", w="N")], [p(1.1, 3, "Live PL: Hull City - FC Liverpool, 17. Spieltag", w="L")]
+        self.assertEqual(self.titel((a,), (c,))[0], ["Live: Hull City - FC Liverpool, 17. Spieltag"])
+    def test_unklar_bleibt_unklar(self):
+        a = [p(1, 3, "Bundesliga 26/27"), p(3, 5, "Hertha - Köln, 3. Spieltag"), p(5, 7, "FIS Ski Alpin Weltcup"), p(7, 8, "Sendepause", h=1), p(8, 9, "World Darts Championship 26/27")]
+        self.assertEqual(self.titel((a,))[0], [x["t"] for x in a])
+        n = [p(5, 7, "Ski", w="N")]; self.assertEqual(self.titel(([p(5, 7, "FIS Ski Alpin Weltcup")], n))[0], ["Replay: FIS Ski Alpin Weltcup"])      # hier weiß es eine Quelle
+    def test_nur_sport(self):
+        a = [p(1, 3, "Hull City - FC Liverpool, 17. Spieltag", w="N")]; self.assertEqual(self.titel((a,), namen={0: "Das Erste"})[0], ["Hull City - FC Liverpool, 17. Spieltag"])
+    def test_altes_jahr(self):
+        for t, soll in (("PDC World Darts Championship 2014", True), ("World Darts Championship 2024/2025", True), ("World Darts Championship 26/27", False), ("World Darts Championship 2026", False), ("UCI Cyclo-cross World Cup 2026-27", False), ("UCI Cyclo-cross World Cup 2023-24", True), ("Rudern: World Cup, 2000 m Einer", False), ("Fußball: Ein Sommer in Italien - Die WM 1990", False), ("FC Bayern World Squad 2025", False)):
+            self.assertEqual(ut.lange_her(p(1, 2, t)), soll, t)
+        self.assertFalse(ut.lange_her(p(1, 2, "Fußball", u="Ein Sommer in Italien - Die WM 1990")))
+    def test_spiel_oder_sendung(self):
+        for t in ("BL: 90in30: BVB - HSV, 1. Spieltag", "NHL: Highlights EDM@BOS", "NBA: Miami Heat @ Boston Celtics", "F1: Rennen - GP Belgien", "PL: Classic Match: A City - B United (2015/16)", "2. BL: Die Top 5 der Hinrunde 2026/27: Platz 1 (H96 - BSC, 14. Spieltag)", "US Open: A. Zverev (GER) - B. Shelton (USA), Finale Herren"): self.assertTrue(ut.ist_uebertragung(p(1, 2, t)), t)
+        for t in ("NFL: Blitz - die Game Week im Schnelldurchlauf", "F1: Discover Kimi - Kindheit", "IndyCar: All in - Photo finish", "BL: SC Freiburg - Hinrunde 26-27", "Tennis: ATP Finals: Review Turin", "Racing on the Edge - Episode 8", "NBA: Action", "2. BL: Torparade 14. Spieltag"): self.assertFalse(ut.ist_uebertragung(p(1, 2, t)), t)
+        self.assertTrue(ut.ist_uebertragung(p(1, 2, "ratiopharm ulm - PAOK Thessaloniki", d="ratiopharm ulm - PAOK Thessaloniki, 2026/2027, Hauptrunde Spieltag 11.")))
+    def test_vermerken(self):
+        def l(n): return {"A": [p(i, i + 1, "Live: X - Y", w="L") for i in (5, 6, 7)] + [p(2, 3, "X - Y"), p(3, 4, "Sendepause")], "B": [p(1, 2, "X - Y")], "SkySportF1.de": [p(1, 2, "F1: Rennen")], "SkySport1.de": [p(i, i + 1, "Live: X - Y", w="L") for i in range(n)], "SkySportNews.de": [p(i, i + 1, "Live Sky Sport News: Der Morgen", w="L") for i in range(20)], "SPORT1.de": [p(1, 2, "Live: X - Y", w="L"), p(2, 3, "X - Y")]}
+        for n, soll in ((8, "N"), (7, None)):      # schreibt die Quelle „Live“ kaum noch dazu, zählt ihr Schweigen nicht mehr
+            x = l(n); ut.vermerken("freeepg", x, b.platzhalter); self.assertEqual([[y.get("w") for y in x[k]] for k in ("A", "B", "SkySportF1.de", "SPORT1.de")], [["L", "L", "L", "N", None], [None], [soll], ["L", None]])
+        x = {"NFL": [p(i, i + 1, "NFL GameDay Live: Week 16", w="L") for i in range(9)] + [p(9, 12, "Chargers @ Chiefs, Week 16")]}; ut.vermerken("x", x, b.platzhalter); self.assertNotIn("w", x["NFL"][-1])
+    def test_live_bleibt_in_der_quelle_stehen(self):
+        """Manche Quelle vergisst, „Live“ wieder wegzunehmen. Dann steht lieber gar nichts davor"""
+        o = "FAGE WTA Finals in Indian Wells (USA)"
+        a = [p(1, 3, f"Live WTA Finals: M. Kostyuk (UKR) - J. Pegula (USA), {o}, 3. Tag", w="L"), p(4, 6, f"WTA Finals: A. Sabalenka - M. Andreeva, {o}, 4. Tag", w="N")]      # Tag 4 kommt drei Stunden nach Tag 3: alles alt
+        self.assertEqual(self.titel((a,))[0], [f"WTA Finals: M. Kostyuk (UKR) - J. Pegula (USA), {o}, 3. Tag", f"Replay WTA Finals: A. Sabalenka - M. Andreeva, {o}, 4. Tag"])
+        a = [p(1, 3, "Live United Cup: Kroatien - Kasachstan, 1. Tag in Perth (AUS)", w="L"), p(22, 24, "Live United Cup: Italien - Norwegen, 2. Tag in Perth (AUS)", w="L")]      # so ist es richtig
+        self.assertEqual(self.titel((copy.deepcopy(a),))[0], [x["t"] for x in a])
+        self.assertEqual(self.titel(([p(1, 3, "Live BL: Sky Sport Spezial - Next Level", w="L")],))[0], ["BL: Sky Sport Spezial - Next Level"])
+        a = [p(1, 3, "Live BL: Bayern - Dortmund, 8. Spieltag", w="L")], [p(48, 50, "Live BL: tipico Topspiel: Bayern - Dortmund, 8. Spieltag", w="L")]      # auf einem anderen Sender, etwas anderer Titel
+        self.assertEqual(self.titel((a[0],), (a[1],)), [["BL: Bayern - Dortmund, 8. Spieltag"], ["BL: tipico Topspiel: Bayern - Dortmund, 8. Spieltag"]])
+    def test_live_jeden_tag(self):
+        """Was jeden Abend läuft, darf jeden Abend „Live“ sein"""
+        for t in ("Live Darts: WM", "Live: PENNY DEL - Konferenz", "Live Darts: WM 2027 - 3. Runde", "Live Tennis: ATP Turin - Gruppenphase", "Live MLB: New York Yankees @ Boston Red Sox", "Live PL: Samstags-Konferenz", "Live NHL: Winter Classic: Colorado Avalanche @ Utah Mammoth"):
+            self.assertEqual(self.titel(([p(i, i + 3, t, w="L") for i in (1, 25, 49)],))[0], [t] * 3, t)
+        a = [p(1, 3, "Live BL: Bayern - Dortmund, Next Level", w="L"), p(48, 50, "Live BL: Bayern - Dortmund, Next Level", w="L")]
+        self.assertEqual(self.titel((a,))[0], ["BL: Bayern - Dortmund, Next Level"] * 2)
+    def test_spaeter_eingestiegen(self):
+        """Ein anderer Sender steigt erst später ins laufende Spiel ein: nie „Replay“"""
+        self.assertEqual(self.titel(([p(1, 3.5, "Live: Deutschland - Schweden", w="L")],), ([p(1.5, 3.5, "Deutschland - Schweden")],), ([p(1.5, 3.5, "Deutschland - Schweden, 3. Spieltag", w="N")],))[1:], [["Deutschland - Schweden"], ["Deutschland - Schweden, 3. Spieltag"]])
+    def test_andere_anfangszeit(self):
+        """Die andere Liste fasst Vorbericht und Spiel zusammen und sagt „Live“"""
+        q = [p(2, 4.25, "Live: Köln - Bremen", w="L")]
+        self.assertEqual(self.titel(([p(2, 2.25, "Vorbericht"), p(2.25, 4.25, "Köln - Bremen, 17. Spieltag", w="N")], q))[0], ["Vorbericht", "Live: Köln - Bremen, 17. Spieltag"])
+        self.assertEqual(self.titel(([p(2, 2.75, "Vorbericht"), p(2.75, 4.25, "2. BL: Topspiel, 17. Spieltag, KOE - BRE", w="N")], q))[0][1], "2. BL: Topspiel, 17. Spieltag, KOE - BRE")
+    def test_nie_replay_wenn_etwas_live_ist(self):
+        n = "Deutschland - Schweden, 3. Spieltag"
+        self.assertEqual(self.titel(([p(1, 4, n, w="N")],), ([p(1.5, 3.5, "Live: " + n, w="L")],))[0], [n])                         # beginnt früher als der andere Sender
+        self.assertEqual(self.titel(([p(1, 5, n, w="N")], [p(2, 3.75, "Live: " + n, w="L")]))[0], [n])                              # eine Liste fasst vier Stunden zusammen
+        self.assertEqual(self.titel(([p(1, 3, "Borussia Dortmund - Hamburger SV, 3. Spieltag", w="N")], [p(1, 3, "Live: BVB - HSV", w="L")]))[0], ["Borussia Dortmund - Hamburger SV, 3. Spieltag"])      # anders geschrieben
+        self.assertEqual(self.titel(([p(1, 1.5, "PL: Vorbericht: " + n, w="N")],), ([p(1.6, 3.5, "Live PL: " + n, w="L")],))[0], ["PL: Vorbericht: " + n])
+        self.assertEqual(self.titel(([p(1, 3, "Hertha - Bochum, 3. Spieltag")], [p(1, 3, "Köln - Bremen", w="N")]))[0], ["Hertha - Bochum, 3. Spieltag"])      # die andere Liste meint etwas anderes
+    def test_altes_spiel_neben_dem_neuen(self):
+        self.assertEqual(self.titel(([p(1, 2, "PL: Classic Match: Everton - Manchester City (2013/14)", w="N")],), ([p(1.25, 3.25, "Live PL: Everton - Manchester City, 18. Spieltag", w="L")],))[0], ["Replay PL: Classic Match: Everton - Manchester City (2013/14)"])
+        self.assertEqual(self.titel(([p(1, 3, "BL: Samstags-Konferenz, 14. Spieltag", w="N")],), ([p(1, 3, "Live PL: Samstags-Konferenz", w="L")],))[0], ["Replay BL: Samstags-Konferenz, 14. Spieltag"])
+    def test_zweites_spiel(self):
+        """Dieselben Gegner spielen zwei Tage später wieder: Ohne Hinweis bleibt es offen"""
+        self.assertEqual(self.titel(([p(1, 3, "Live: Eisbären Berlin - Adler Mannheim", w="L")],), ([p(49, 51, "Eisbären Berlin - Adler Mannheim", u="Halbfinale, Spiel 2")],))[1], ["Eisbären Berlin - Adler Mannheim"])
+        self.assertIsNone(ut.gegner(p(1, 2, "Snooker: Masters - Halbfinale")))
+    def test_nachbarn_faerben_nicht_ab(self):
+        a, q, x = [p(2, 4.25, "Köln - Bremen, 17. Spieltag")], [p(1.9, 2.2, "Wiederholung: Doppelpass kompakt", w="R")], [p(2, 4.25, "Live: Köln - Bremen", w="L")]
+        self.assertEqual(self.titel((copy.deepcopy(a), q))[0], ["Köln - Bremen, 17. Spieltag"]); self.assertEqual(self.titel((copy.deepcopy(a), q, x))[0], ["Live: Köln - Bremen, 17. Spieltag"])
+        self.assertEqual(self.titel(([p(2, 2.25, "Doppelpass Highlights der Woche")], x))[0], ["Doppelpass Highlights der Woche"])
+        self.assertEqual(self.titel(([p(2, 4.25, "Hertha - Bochum, 3. Spieltag")], x))[0], ["Hertha - Bochum, 3. Spieltag"])      # die Listen sind sich nicht einig
+    def test_keine_uebertragung(self):
+        for t, k in (("Going Pro (7)", ["Dokumentation"]), ("scooore Brasilien! Der Rückblick", []), ("PL: Match of the Week: Die Analyse", []), ("scooore Libertadores! Road to the Final", [])): self.assertEqual(self.titel(([p(1, 2, t, w="R", k=k)],))[0], [t])
+    def test_konferenz(self):
+        self.assertEqual(self.titel(([p(1, 3, "Live PL: Samstags-Konferenz", w="L")],), ([p(1, 3, "Fußball: England, Premier League", u="Samstags-Konferenz, 17. Spieltag")],))[1], ["Live Fußball: England, Premier League"])
+    def test_wer_spielt(self):
+        """„Live: PL“ sagt zu wenig. Ein anderer Sender zeigt dasselbe Stadion und nennt das Spiel"""
+        d = "Aus dem St. James' Park in Newcastle upon Tyne."
+        self.assertEqual(self.titel(([p(1, 3, "Live PL: Newcastle United - Nottingham Forest", w="L", d=d)],), ([p(1, 3, "Live: PL", w="L", d=d)],), ([p(1, 3, "Live: PL", w="L", d="Aus dem Old Trafford Stadion.")],))[1:], [["Live PL: Newcastle United - Nottingham Forest"], ["Live: PL"]])
+    def test_letzter_stand(self):
+        """Der eigene letzte Stand springt ein, wenn eine Quelle ausfällt: „Replay“ darf nicht doppelt davor stehen"""
+        a = [ut.zurueck(p(1, 2, "Replay PL: A City - B United, 3. Spieltag")), ut.zurueck(p(2, 3, "Replay: HV71 - Örebro"))]
+        self.assertEqual([x["t"] for x in a], ["PL: A City - B United, 3. Spieltag", "HV71 - Örebro"]); self.assertEqual(self.titel((a,))[0], ["Replay PL: A City - B United, 3. Spieltag", "Replay: HV71 - Örebro"])
 
 LISTE = os.path.join(HIER, "sender.json")      # mit --sender eine andere
 

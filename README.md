@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Eine digitale TV-Zeitung (EPG) für alle deutschen Sender. Mit Logos, Beschreibung, Staffel und Folge.
+Eine digitale TV-Zeitung (EPG) für alle deutschen Sender. Mit Logos, Beschreibung, Staffel und Folge. Beim Sport steht dabei, ob es **Live** ist oder ein **Replay**.
 Sie erneuert sich jeden Tag von allein.
 
 ![So sieht TV&Chill aus](marke/uebersicht.png)
@@ -151,6 +151,7 @@ Gibt es dort einen Punkt für Senderlogos, stell ihn auf „aus dem Programmfüh
 | `sender.json`, `logos/` | Alle Sender mit Namen, Logo und den passenden Programm-Quellen |
 | `werkzeug/bauen.py` | Holt die Quellen, sucht das beste Programm heraus, schreibt die fertige Datei |
 | `werkzeug/einzelheiten.py` | Trägt Staffel, Folge, Beschreibung und Mitwirkende zusammen |
+| `werkzeug/uebertragung.py` | Schreibt beim Sport „Live“ oder „Replay“ vor den Titel, aber nur wenn es sicher ist |
 | `werkzeug/pruefen.py` | Prüfungen. Schlägt eine fehl, bleibt der letzte gute Stand online |
 | `zuhause/` | Die Version für zu Hause, dazu `Dockerfile` und `docker-compose.yml` |
 | `seite/`, `marke/` | Die Übersicht und das Logo von TV&Chill |

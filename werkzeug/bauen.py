@@ -21,6 +21,7 @@ from xml.sax.saxutils import escape, quoteattr
 from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import einzelheiten as ez
+import uebertragung as ut
 from einzelheiten import falten, kern
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -46,7 +47,7 @@ RESTE = re.compile(r"\s*\(Senderinfo\)\.?|^Infos zur Serie:\s*\.?\s*|Für diesen
 # Titel, hinter denen keine echte Sendung steckt
 PLATZHALTER = re.compile(
     r"sendepause|station off air|sendeschluss|momentan kein programm|kein(e)? (programm|sendung|übertragung|information)"
-    r"|aktuell keine .*sendung|no (programme|program|information|data)\b|\bprogramming$|^d\+ event$|to be announced|^tba$", re.I)
+    r"|aktuell keine .*sendung|\(lang=\)$|no (programme|program|information|data)\b|\bprogramming$|^d\+ event$|to be announced|^tba$", re.I)
 
 
 # ---------------------------------------------------------------- Hilfen
@@ -171,6 +172,7 @@ def eintrag(el, s, e, t, unsicher: bool = False) -> dict:
         if x.get("system") == "FSK" and (m := re.match(r"\d+", x.findtext("value") or "")): p["fsk"] = int(m[0])
     i = el.find("icon")
     if i is not None and (i.get("src") or "").startswith("https://"): p["b"] = i.get("src")
+    if x := ut.zeichen(t, p.get("u", ""), el.findtext("desc") or "", el.find("premiere") is not None): p["w"] = x
     ez.ordnen(p)
     if x := RESTE.sub("", sauber(el.findtext("desc"))).strip():
         p["d"] = x
@@ -407,6 +409,7 @@ def bauen(a) -> int:
             daten[q], fehler = lies_quelle(os.path.join(a.zwischen, q + ".xml"), gesucht[q], von, bis, None if q == "letzter" else wissen, q in UNSICHERE_FOLGEN)
             if fehler: stand_q[q]["fehler"] = fehler
             if not daten[q]: stand_q[q]["ok"] = False
+            if q != "letzter": ut.vermerken(q, daten[q], platzhalter)
             for e, fuer in ERSATZ.items():       # geladen, aber nicht oder nur halb lesbar: jetzt doch den Ersatz holen
                 if fuer == q and (fehler or not daten[q]) and stand_q[e].get("ruht"): stand_q[e] = laden(e)
         print(f"{quellen[q][0]:22} {'ok' if stand_q[q]['ok'] else 'ruht' if stand_q[q].get('ruht') else 'FEHLT':6} {len(daten.get(q, {})):4} Sender  {stand_q[q].get('fehler', '')}", flush=True)
@@ -423,7 +426,7 @@ def bauen(a) -> int:
             l = listen_fuer(s, daten, "quellen")
             if s.get("quellen") and (any(x[0] in kaputt for x in s["quellen"]) or not any(p["e"] > jetzt and not platzhalter(p) for _, y in l for p in y)):
                 # Eine Quelle fehlt: was sie nicht liefert, kommt aus dem letzten eigenen Stand
-                if echt := [p for p in alt.get(kennung(s)) or alt.get(s["id"], []) if p["t"] not in (s.get("titel"), "Kein Programm verfügbar", "Programm folgt")]: l.append(("letzter", echt))
+                if echt := [p for p in alt.get(kennung(s)) or alt.get(s["id"], []) if p["t"] not in (s.get("titel"), "Kein Programm verfügbar", "Programm folgt")]: l.append(("letzter", [ut.zurueck(p) for p in echt] if ut.ist_sport(s) else echt))
             listen[s["id"]] = l, listen_fuer(s, daten, "infos")
             paare[s["id"]] = widersprueche(l + listen[s["id"]][1])
             for x in paare[s["id"]]:
@@ -437,16 +440,20 @@ def bauen(a) -> int:
             print(f"{quellen[q][0]}: Uhrzeiten falsch bei {n} Vergleichen, wird heute weggelassen")
             listen, paare, ruf = sammeln()
 
-    programm, info, warnungen = {}, {}, []
+    programm, info, warnungen, gute = {}, {}, [], {}
     for s in sender:
         l, i = listen[s["id"]]
         raus = falsche_zeiten(l + i, paare[s["id"]], ruf)
         prog, benutzt = programm_fuer(s, [x for x in l if x[0] not in raus], [x for x in i if x[0] not in raus], von, bis, wissen)
         reserve = "letzter" in benutzt
+        gute[s["id"]] = [y for q, y in l + i if q not in raus and q != "letzter"]
         programm[s["id"]] = prog
         warnungen += [f'{s["name"]}: Quelle {w} hatte falsche Uhrzeiten und wurde weggelassen' for w in raus]
         letzte = max((p["e"] for p in prog if not p.get("h")), default=0)
         info[s["id"]] = {"q": benutzt, "bis": letzte, "n": sum(1 for p in prog if not p.get("h")), **({"reserve": 1} if reserve else {})}
+
+    zahl = ut.eintragen(sender, programm, gute)
+    print(f"Sport: {zahl['live']} mal Live, {zahl['replay']} mal Replay")
 
     # Sicherung: lieber den alten Stand online lassen als eine halbleere Liste veröffentlichen
     soll = [s for s in sender if s["art"] in ("programm", "haupt")]

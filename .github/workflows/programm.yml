@@ -47,10 +47,15 @@ jobs:
       - name: Prüfungen
         run: python3 werkzeug/pruefen.py
       # Mit dem Geheimnis GEHEIMES_WORT liegt alles in einem Unterordner mit diesem Namen. Wer nur den Namen des Projekts kennt, findet ihn nicht.
+      # Fehlt es bei tobiimaaan, stoppt der Bau, und der letzte Stand bleibt online. Sonst läge die Liste plötzlich offen. Alle anderen dürfen ohne bauen.
       - name: Programm holen, bauen und prüfen
         env:
           WORT: ${{ secrets.GEHEIMES_WORT }}
         run: |
+          if [ -z "$WORT" ] && [ "$GITHUB_REPOSITORY_OWNER" = tobiimaaan ]; then
+            echo "::error title=Das geheime Wort fehlt::Trag es unter Settings, Secrets and variables, Actions als GEHEIMES_WORT wieder ein. Bis dahin bleibt das letzte Programm online."
+            exit 1
+          fi
           ordner=ausgabe
           basis="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"
           adresse=$basis

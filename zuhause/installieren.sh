@@ -76,7 +76,7 @@ echo
 echo "TV&Chill läuft."; echo "$LAGE"
 echo "Die Übersicht öffnest du an einem anderen Gerät im Browser. Nimm dafür dieselbe Adresse ohne epg.xml.gz am Ende."
 ANSCHLUSS="$(printf '%s' "$LAGE" | sed -n 's|.*:\([0-9][0-9]*\)/epg.xml.gz.*|\1|p' | head -1)"; ANSCHLUSS="${ANSCHLUSS:-8787}"
-if command -v ufw >/dev/null && LC_ALL=C ufw status 2>/dev/null | grep -q "Status: active"; then
+if command -v ufw >/dev/null && LANGUAGE=C LC_ALL=C ufw status 2>/dev/null | grep -q "Status: active"; then
   echo "Deine Firewall ist an. Damit der Fernseher drankommt, gib noch ein: sudo ufw allow $ANSCHLUSS/tcp"
 elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1 && ! firewall-cmd --query-port="$ANSCHLUSS/tcp" >/dev/null 2>&1; then
   echo "Deine Firewall ist an. Damit der Fernseher drankommt, gib noch ein: sudo firewall-cmd --permanent --add-port=$ANSCHLUSS/tcp && sudo firewall-cmd --reload"

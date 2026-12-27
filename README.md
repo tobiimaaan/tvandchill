@@ -19,7 +19,6 @@ Sie erneuert sich jeden Tag von allein.
 | Läuft auf | GitHub, im Internet | Mac, Windows, Linux | Raspberry Pi, Linux, Docker |
 | Muss zu Hause etwas an sein? | Nein | Ja, der Computer | Ja, das kleine Gerät |
 | Klappt in mehreren Haushalten? | Ja | Nein, nur in deinem Heimnetz | Nein, nur in deinem Heimnetz |
-| Deine Adresse | `https://deinname.github.io/tvandchill/epg.xml.gz` | `http://192.168.…:8787/epg.xml.gz` | `http://192.168.…:8787/epg.xml.gz` |
 
 Du willst es nicht selbst machen? Dann lass dir von einer KI helfen: [Fertige Texte zum Einfügen](#mit-einer-ki-einrichten).
 
@@ -43,7 +42,7 @@ Ab jetzt holt GitHub jeden Tag von allein das neue Programm.
 3. Schreib bei „Name“ `GEHEIMES_WORT` hinein und bei „Secret“ dein Wort. Klick auf „Add secret“.
 4. Starte „Programm bauen“ nochmal, so wie in Schritt 5 oben.
 
-Deine Adresse heißt danach `https://deinname.github.io/tvandchill/dein-geheimes-wort/epg.xml.gz`. Die alte ohne das Wort geht dann nicht mehr.
+In deiner Adresse steht das Wort danach vor `epg.xml.gz`, mit einem Schrägstrich dazwischen. Beispiel: `…/tvandchill/lampe-tiger-brot-27/epg.xml.gz`. Die alte Adresse ohne das Wort geht dann nicht mehr.
 
 ## Weg 2: Am Computer
 

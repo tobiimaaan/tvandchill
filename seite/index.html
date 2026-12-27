@@ -248,6 +248,7 @@ async function lokal(befehl) {
   if (!r.ok) throw new Error(x.fehler || 'Das hat nicht geklappt.');
   return x;
 }
+let netzUhr;
 async function zeigeDienst() {
   dienst = await lokal();
   $('#zuhause').hidden = false; $('#anstossen').hidden = false;
@@ -259,6 +260,8 @@ async function zeigeDienst() {
     : 'Die Adresse gilt bei dir zu Hause im selben Netz. Das Gerät mit TV&Chill muss an sein, wenn sich der Fernseher das Programm holt.';
   $('#autostartzeile').hidden = dienst.autostart === null; $('#autostart').checked = !!dienst.autostart;
   $('#beenden').hidden = !dienst.hier || dienst.autostart === null;
+  clearTimeout(netzUhr);   // kein Heimnetz? Dann nachfragen, bis die Adresse da ist
+  if (!dienst.adresse && !dienst.docker) netzUhr = setTimeout(() => zeigeDienst().catch(() => {}), 10000);
 }
 function warteAufErstesMal() {   // beim allerersten Start gibt es noch kein Programm
   lage('alt', dienst.fehler ? 'Noch kein Programm da' : 'Dein Programm wird zum ersten Mal geholt …');
@@ -438,7 +441,7 @@ $('#autostart').onchange = async e => {
   catch (f) { e.target.checked = !e.target.checked; meldung(f.message, '', null, true); }
 };
 $('#beenden').onclick = async () => {
-  try { await lokal('beenden'); clearTimeout(erstesMal); clearTimeout(warteUhr); wartetAuf = 0; $('#zuhause').hidden = $('#anstossen').hidden = true; lage('schlecht', 'TV&Chill ist beendet'); meldung('TV&Chill ist beendet. Der Fernseher bekommt erst wieder ein neues Programm, wenn du es wieder startest.'); }
+  try { await lokal('beenden'); clearTimeout(erstesMal); clearTimeout(warteUhr); clearTimeout(netzUhr); wartetAuf = 0; $('#zuhause').hidden = $('#anstossen').hidden = true; lage('schlecht', 'TV&Chill ist beendet'); meldung('TV&Chill ist beendet. Der Fernseher bekommt erst wieder ein neues Programm, wenn du es wieder startest.'); }
   catch (f) { meldung(f.message, '', null, true); }
 };
 $('#neu').onclick = laden; $('#anstossen').onclick = anstossen;
@@ -452,7 +455,6 @@ addEventListener('keydown', e => {
 window.tvchill = {laden, suche: () => { schliesse(); $('#suche').focus(); $('#suche').select(); }, kopieren: () => $('#kopieren').click(), anstossen};
 setInterval(() => { if (stand && !document.hidden && !$('#blatt').classList.contains('auf')) { const y = scrollY; baueListe(); scrollTo(0, y); } }, 60000);
 setInterval(() => { if (!document.hidden) laden(); }, 3 * 3600e3);
-addEventListener('online', () => { if (LOKAL) laden(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && stand && jetzt() - stand.stand > 26 * 3600) laden(); });
 laden();
 </script>

@@ -11,12 +11,12 @@ Es erneuert sich jeden Tag von allein.
 **Adresse für den Fernseher (XMLTV):**
 
 ```
-https://tobiimaaan.github.io/tv-chill/epg.xml.gz
+https://tobiimaaan.github.io/tvandchill/epg.xml.gz
 ```
 
-**Übersicht zum Anschauen:** https://tobiimaaan.github.io/tv-chill/
+**Übersicht zum Anschauen:** https://tobiimaaan.github.io/tvandchill/
 
-**Nur die Logos:** https://tobiimaaan.github.io/tv-chill/logos.txt
+**Nur die Logos:** https://tobiimaaan.github.io/tvandchill/logos.txt
 
 ## Was drin ist
 

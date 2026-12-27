@@ -5,7 +5,7 @@ Liest sender.json, holt die öffentlichen Programm-Quellen, sucht für jeden Sen
 das beste Programm heraus und schreibt alles in den Ausgabe-Ordner:
 
   epg.xml.gz / epg.xml   Programm im XMLTV-Format (das trägt man am Fernseher ein)
-  logos.txt              Liste aller Logo-Adressen (Logo-Paket für IPTV-Apps)
+  logos.txt              Liste aller Logo-Adressen (Logo-Paket für Fernseher-Apps)
   daten/…                kleine Dateien für die Übersichts-Seite und die Mac-App
   stand.json             wann gebaut wurde und was geklappt hat
 
@@ -41,6 +41,7 @@ MAX_DATEI = 400 * 1024 * 1024
 MAX_DAUER = 120                                  # Sekunden je Versuch
 TAGE_VOR, TAGE_ZURUECK = 8, 1
 TOLERANZ = 5 * 60
+RESTE = re.compile(r"\s*\(Senderinfo\)\.?|^Infos zur Serie:\s*\.?\s*|Für diesen Beitrag liegen keine weiteren Informationen vor\.?")
 # Titel, hinter denen keine echte Sendung steckt
 PLATZHALTER = re.compile(
     r"sendepause|station off air|sendeschluss|momentan kein programm|kein(e)? (programm|sendung|übertragung|information)"
@@ -71,6 +72,7 @@ def sauber(s: str | None, laenge: int = 0) -> str:
     if not s:
         return ""
     s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]", "", s)
+    s = re.sub(r"(?:\\r)?\\n|\\r", "\n", s)          # manche Quellen schreiben den Zeilenumbruch als Text
     s = re.sub(r"[ \t\r\f\v]+", " ", s)
     s = re.sub(r"\s*\n\s*", "\n", s).strip()
     if laenge and len(s) > laenge:
@@ -128,9 +130,9 @@ def lies_quelle(pfad: str, gesucht: set[str], von: int, bis: int, wissen: ez.Fol
                         if s is not None and t and s < bis and (e is None or e > von):
                             p = eintrag(el, s, e, t, unsicher)
                             prog[c].append(p)
-                            if wissen: wissen.merke(p)
-                    elif wissen and el.find("episode-num") is not None and el.find("sub-title") is not None:
-                        wissen.merke(folge_nur(el, unsicher))      # auch andere Sender verraten, welche Folge welchen Titel hat
+                            if wissen and not unsicher: wissen.merke(p)
+                    elif wissen and not unsicher and el.find("episode-num") is not None and el.find("sub-title") is not None:
+                        wissen.merke(folge_nur(el))      # auch andere Sender verraten, welche Folge welchen Titel hat
                     wurzel.clear()
                 elif el.tag == "channel":
                     wurzel.clear()
@@ -145,9 +147,9 @@ def folge_finden(el, p: dict, unsicher: bool):
             sicher = not unsicher or re.fullmatch(r"\s*S\d+\s*E\d+\s*", text)
             p.setdefault("f" if sicher else "g", f)
 
-def folge_nur(el, unsicher: bool) -> dict:
+def folge_nur(el) -> dict:
     p = {"t": sauber(el.findtext("title"), 200) or "-", "u": sauber(el.findtext("sub-title"), 200)}
-    folge_finden(el, p, unsicher)
+    folge_finden(el, p, False)
     return ez.ordnen(p)
 
 def eintrag(el, s, e, t, unsicher: bool = False) -> dict:
@@ -158,14 +160,15 @@ def eintrag(el, s, e, t, unsicher: bool = False) -> dict:
     if l := ez.LAND.get((el.findtext("country") or "").strip(), ""): p["l"] = l
     folge_finden(el, p, unsicher)
     if (c := el.find("credits")) is not None:
-        if a := [x for y in c.findall("actor") if (x := sauber(y.text, 60))][:4]: p["a"] = a
-        if x := sauber(c.findtext("director"), 60): p["r"] = x
+        namen = lambda art: list(dict.fromkeys(x for y in c.findall(art) if (x := sauber(y.text, 60)) and x != "NN" and not re.search(r"[{}]", y.text)))
+        if a := namen("actor")[:4]: p["a"] = a
+        if r := namen("director"): p["r"] = r[0]
     for x in el.findall("rating"):
         if x.get("system") == "FSK" and (m := re.match(r"\d+", x.findtext("value") or "")): p["fsk"] = int(m[0])
     i = el.find("icon")
     if i is not None and (i.get("src") or "").startswith("https://"): p["b"] = i.get("src")
     ez.ordnen(p)
-    if x := sauber(el.findtext("desc")):
+    if x := RESTE.sub("", sauber(el.findtext("desc"))).strip():
         p["d"] = x
         ez.entkleiden(p)
         if "d" in p: p["d"] = re.sub(r"(?<!\.)\.\.$", ".", p["d"])
@@ -236,7 +239,8 @@ def zusammen(listen: list[tuple[str, list]], von: int, bis: int) -> tuple[list, 
     benutzt: list[str] = []
     def einfuegen(p: dict) -> bool:
         for x in belegt:
-            if p["s"] < x["e"] - TOLERANZ and p["e"] > x["s"] + TOLERANZ:
+            tol = min(TOLERANZ, (p["e"] - p["s"]) // 2, (x["e"] - x["s"]) // 2)      # sonst stehen Zwei-Minuten-Sendungen doppelt drin
+            if p["s"] < x["e"] - tol and p["e"] > x["s"] + tol:
                 return False
         belegt.append(p)
         return True
@@ -464,7 +468,7 @@ if __name__ == "__main__":
     p.add_argument("--projekt", default=hier)
     p.add_argument("--ausgabe", default=os.path.join(hier, "ausgabe"))
     p.add_argument("--zwischen", default=os.path.join(hier, "zwischen"))
-    p.add_argument("--adresse", default="https://tobiimaaan.github.io/tv-chill/")
+    p.add_argument("--adresse", default="https://tobiimaaan.github.io/tvandchill/")
     p.add_argument("--ohne-netz", action="store_true", help="schon geladene Quellen im Zwischen-Ordner benutzen")
     p.add_argument("--jetzt", type=int, help="nur für Tests: Zeitpunkt als Unix-Zeit")
     p.add_argument("--mindest", type=float, default=0.7, help="Anteil der Sender, die Programm haben müssen")

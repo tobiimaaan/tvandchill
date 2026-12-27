@@ -59,12 +59,12 @@ def arten(liste: list[str]) -> list[str]:
 
 # ---------------------------------------------------------------- Staffel und Folge lesen
 
-def _gut(staffel, folge, von=None):
+def _gut(staffel, folge, von=None, kurz=False):
     s, f, v = (int(x) if x not in (None, "") else None for x in (staffel, folge, von))
     if s == 0: s = None
     if f == 0: f = None
-    if s and f and f > 100 and str(f).startswith(str(s)) and len(str(f)) == len(str(s)) + 2:
-        f = f % 100 or None                # S03E317 heißt Staffel 3, Folge 17
+    if kurz and s and f and f > 100 and str(f).startswith(str(s)) and len(str(f)) == len(str(s)) + 2:
+        f = f % 100 or None                # S03E317 heißt Staffel 3, Folge 17. Aber „S1 E197“ ist wirklich Folge 197
     if s and not (s <= 99 or 1950 <= s <= 2100): s = None
     if f and f > 99999: f = None
     if v and (not f or v < f): v = None
@@ -77,19 +77,22 @@ def folge_lesen(system: str, text: str):
         v = re.match(r"\s*\d+\s*/\s*(\d+)", (text + "..").split(".")[1])
         return _gut(int(t[0][1]) + 1 if t[0] else None, int(t[1][1]) + 1 if t[1] else None, v[1] if v else None)
     if system == "onscreen":
-        if m := re.match(r"S(\d+)(?:\s*[/.:-]?\s*E(\d+)(?:\s*/\s*(\d+))?)?", text, re.I): return _gut(m[1], m[2], m[3])
+        if m := re.match(r"S(\d+)(?:\s*[/.:-]?\s*E(\d+)(?:\s*/\s*(\d+))?)?", text, re.I): return _gut(m[1], m[2], m[3], bool(re.fullmatch(r"S\d\dE\d{3,4}", text, re.I)))
         if m := re.match(r"E(?:p\.?)?\s*(\d+)(?:\s*/\s*(\d+))?", text, re.I): return _gut(None, m[1], m[2])
     return None
 
+NUR_DATUM = re.compile(r"vom \d\d?\.\s?\d\d?\.\s?\d{4}(,? \d\d?[:.]\d\d([:.]\d\d)?( Uhr)?)?")
 _SE = r"S(\d{1,2})\s*[/.:-]?\s*E(\d{1,4})"
 def aus_text(t: str):
     """Findet Angaben wie (S06/E03), (3/8), Folge 12 im Text. Gibt (Folge, bereinigter Text) zurück."""
     if m := re.search(r"\s*[(\[]\s*" + _SE + r"\s*[)\]]\s*|(?:^|\s)" + _SE + r"(?=\s|$)", t, re.I):
         f = _gut(m[1] or m[3], m[2] or m[4])
         rest = re.sub(r"\s+", " ", t[:m.start()] + " " + t[m.end():]).strip(" -–:,")
+        rest = re.sub(r"\s[-–]\s+[-–]\s", " - ", rest)
         return f, rest
     if m := re.search(r"\((\d{1,4})\s*/\s*(\d{1,4})\)", t):
-        if 0 < int(m[1]) <= int(m[2]): return _gut(None, m[1], m[2]), t
+        saison = int(m[2]) == int(m[1]) + 1 and re.search(r"Saison|Season|Liga|League|Cup|Pokal", t, re.I)      # (2014/2015) und „Bundesliga (24/25)“ sind Jahre
+        if 0 < int(m[1]) <= int(m[2]) < 1900 and not saison: return _gut(None, m[1], m[2]), t
     if m := re.search(r"(?:^|[\s(])(?:Folge|Episode|Ep\.)\s*(\d{1,5})(?!\d*\s*/\s*\d)\b", t): return _gut(None, m[1]), t
     return None, t
 
@@ -101,12 +104,16 @@ def ordnen(p: dict) -> dict:
         if len(rest) >= 2: p["t"] = rest
     if u := p.pop("u", ""):
         u = re.sub(r"\s+", " ", u.replace("\u200b", "").replace('\\"', '"')).strip(" ,;:-–")
+        if u.endswith("\\"): u = ""               # von der Quelle am Anführungszeichen abgerissen
         f, rest = aus_text(u)
         if f:
             p.setdefault("f", f)
             u = rest
-            if p["f"][1] and re.fullmatch(r"\(?(Folge|Episode|Ep\.)\s*%d\)?" % p["f"][1], u, re.I): u = ""
-        if re.fullmatch(r"[\d\s/.:,()-]*", u) or re.fullmatch(r"\d+\. Staffel", u): u = ""
+            if p["f"][1]:                         # die Nummer steht schon vorne dran
+                u = re.sub(r"^(Folge|Episode|Ep\.)\s*\d+\s*[:–-]\s*", "", u, flags=re.I)
+                if re.fullmatch(r"\(?(Folge|Episode|Ep\.)\s*\d+\)?", u, re.I): u = ""
+        if re.fullmatch(r"[\d\s/.:,()-]*", u) or re.fullmatch(r"\d+\. Staffel|Staffel \d+", u): u = ""
+        if NUR_DATUM.fullmatch(u) and not re.search(r"vor \d+ Jahren", p["t"]): u = ""      # Tagesschau „vom 13.12.2016“ läuft heute
         if u and kern(u) != kern(p["t"]): p["u"] = u[:160]
     return p
 
@@ -125,8 +132,9 @@ def gleiche_sendung(a: str, b: str) -> bool:
     # gleicher Anfang reicht nur, wenn höchstens einer der Titel einen Zusatz hat: "Tatort: A" ist nicht "Tatort: B"
     return len(x) >= 4 and x == y and (x == kern(a) or y == kern(b))
 
-def ergaenze(p: dict, x: dict):
-    """Fehlendes aus x übernehmen. Was schon da ist, bleibt."""
+def ergaenze(p: dict, x: dict, folge: bool = True):
+    """Fehlendes aus x übernehmen. Was schon da ist, bleibt. Ohne folge nur, was für die ganze Serie gilt."""
+    if not folge: x = {k: v for k, v in x.items() if k in ("k", "l", "fsk")}
     if x.get("d") and len(p.get("d", "")) < 60 and len(x["d"]) > len(p.get("d", "")) + 20: p["d"] = x["d"]
     if x.get("u") and not p.get("u") and kern(x["u"]) not in kern(p["t"]): p["u"] = x["u"]
     if x.get("f"):
@@ -147,13 +155,20 @@ def abgleich(prog: list, listen: list[list]) -> int:
         r = defaultdict(list)
         for x in liste: r[x["s"] // 600].append(x)
         raster.append(r)
-    for p in prog:
+    for i, p in enumerate(prog):
         if p.get("h"): continue
+        nachbarn = [n for n in (prog[i - 1] if i else None, prog[i + 1] if i + 1 < len(prog) else None) if n and not n.get("h")]
         grenze, da = min(600, max(120, (p["e"] - p["s"]) // 2)), False
         for r in raster:
             nah = [x for d in (-1, 0, 1) for x in r.get(p["s"] // 600 + d, ()) if x is not p and abs(x["s"] - p["s"]) <= grenze and gleiche_sendung(p["t"], x["t"])]
             if nah:
-                ergaenze(p, min(nah, key=lambda x: abs(x["s"] - p["s"])))
+                u = kern(p.get("u", ""))
+                gleich = [x for x in nah if u and (v := kern(x.get("u", ""))) and (u in v or v in u)]
+                x = min(gleich or nah, key=lambda x: abs(x["s"] - p["s"]))
+                weit = abs(x["s"] - p["s"])
+                # Läuft dieselbe Serie mehrmals hintereinander, darf nichts von der Folge davor oder danach kommen
+                fremd = not gleich and (u and x.get("u") and weit >= 300 or any(abs(x["s"] - n["s"]) < weit and gleiche_sendung(n["t"], x["t"]) for n in nachbarn))
+                ergaenze(p, x, not fremd)
                 da = True
         treffer += da
     return treffer
@@ -207,12 +222,12 @@ class Folgenwissen:
 
     EPGShare Deutschland zählt bei vielen Serien eine Folge zu hoch, bei anderen stimmt es.
     Diese Angaben stehen deshalb zuerst nur als Vermutung in p["g"]. Sie werden mit den
-    zuverlässigen Quellen verglichen: erst dieselbe Folge, dann dieselbe Serie, dann derselbe Sender.
+    zuverlässigen Quellen verglichen: erst dieselbe Folge, dann dieselbe Serie.
     Bleibt es unklar, wird nur die Staffel genannt. Lieber keine Zahl als eine falsche.
     """
     def __init__(self):
         self.folgen = defaultdict(set)      # (Serie, Folgentitel) -> {(Staffel, Folge)}
-        self.serie, self.sender = defaultdict(lambda: defaultdict(int)), defaultdict(lambda: defaultdict(int))
+        self.serie = defaultdict(lambda: defaultdict(int))
 
     @staticmethod
     def _schluessel(p):
@@ -233,13 +248,11 @@ class Folgenwissen:
         return next(iter(v)) if len(v) == 1 else None
 
     def vergleiche(self, listen: dict):
-        """Zählt je Serie und je Sender, wie weit die Vermutungen daneben liegen."""
-        for sender, liste in listen.items():
+        """Zählt je Serie, wie weit die Vermutungen daneben liegen."""
+        for liste in listen.values():
             for p in liste:
                 if (g := p.get("g")) and g[1] and (w := self.kenne(p)) and (not g[0] or not w[0] or g[0] == w[0]):
-                    d = g[1] - w[1]
-                    self.serie[_anfang(p["t"])][d] += 1
-                    self.sender[sender][d] += 1
+                    self.serie[_anfang(p["t"])][g[1] - w[1]] += 1
 
     @staticmethod
     def _mehrheit(z, mindestens: int, anteil: float):
@@ -249,14 +262,14 @@ class Folgenwissen:
         return d if m >= anteil * n and d in (0, 1) else None
 
     def entscheide(self, listen: dict):
-        for sender, liste in listen.items():
+        for liste in listen.values():
             for p in liste:
                 g = p.pop("g", None)
-                if not g or p.get("f"): continue
-                if w := self.kenne(p):
-                    p["f"] = [w[0] or g[0], w[1], None]
+                if (g or p.get("f")) and (w := self.kenne(p)):
+                    p["f"] = [w[0] or (g or p["f"])[0], w[1], None]
                     continue
+                if not g or p.get("f"): continue
                 d = self._mehrheit(self.serie.get(_anfang(p["t"]), {}), 4, .9)
-                if d is None: d = self._mehrheit(self.sender.get(sender, {}), 12, .93)
-                if g[1] and d is not None and g[1] - d >= 1: p["f"] = [g[0], g[1] - d, None]
+                ende = d and g[2] and g[1] == g[2]      # am Staffelende zählt die Quelle nicht weiter: vorletzte und letzte Folge heißen gleich
+                if g[1] and d is not None and g[1] - d >= 1 and not ende: p["f"] = [g[0], g[1] - d, None]
                 elif g[0]: p["f"] = [g[0], None, None]

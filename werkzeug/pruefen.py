@@ -68,16 +68,20 @@ class Regeln(unittest.TestCase):
 class Einzelheiten(unittest.TestCase):
     def test_folge_lesen(self):
         for s, x, soll in (("onscreen", "S07E02", [7, 2, None]), ("onscreen", "S3 E24/24", [3, 24, 24]), ("onscreen", "E312", [None, 312, None]), ("onscreen", "S14", [14, None, None]),
-                           ("onscreen", "S03E317", [3, 17, None]), ("onscreen", "S1 E1 P1/2", [1, 1, None]), ("xmltv_ns", "2.23.", [3, 24, None]), ("xmltv_ns", ".9/12.", [None, 10, 12]), ("xmltv_ns", "2..", [3, None, None]),
+                           ("onscreen", "S03E317", [3, 17, None]), ("onscreen", "S1 E197", [1, 197, None]), ("onscreen", "S1 E125", [1, 125, None]), ("onscreen", "S1 E1 P1/2", [1, 1, None]), ("xmltv_ns", "2.23.", [3, 24, None]), ("xmltv_ns", ".9/12.", [None, 10, 12]), ("xmltv_ns", "2..", [3, None, None]),
                            ("onscreen", "", None), ("onscreen", "Quatsch", None), ("xmltv_ns", "", None), ("pluto", "5b58", None), ("original-air-date", "2020", None)):
             self.assertEqual(ez.folge_lesen(s, x), soll, (s, x))
     def test_aus_titel(self):
         for t, titel, f in (("Sherlock (S03/E01)", "Sherlock", [3, 1, None]), ("Schloss Einstein (1084/1130)", "Schloss Einstein (1084/1130)", [None, 1084, 1130]), ("Fit für Ehe (Folge 5)", "Fit für Ehe (Folge 5)", [None, 5, None]),
-                            ("Terra X", "Terra X", None), ("Fack Ju Göhte 3", "Fack Ju Göhte 3", None), ("24/7", "24/7", None), ("Nachrichten (27/12)", "Nachrichten (27/12)", None), ("Lucha Libre (Folge 52/2026)", "Lucha Libre (Folge 52/2026)", None)):
+                            ("Terra X", "Terra X", None), ("Fack Ju Göhte 3", "Fack Ju Göhte 3", None), ("24/7", "24/7", None), ("Nachrichten (27/12)", "Nachrichten (27/12)", None), ("Lucha Libre (Folge 52/2026)", "Lucha Libre (Folge 52/2026)", None),
+                            ("My Season (2014/2015)", "My Season (2014/2015)", None), ("Bundesliga (24/25)", "Bundesliga (24/25)", None), ("21 Jump Street - S02:E11 - Die Flucht", "21 Jump Street - Die Flucht", [2, 11, None])):
             p = ez.ordnen({"t": t}); self.assertEqual((p["t"], p.get("f")), (titel, f))
         self.assertEqual(ez.ordnen({"t": "Pingu", "u": "S1:E26 Folge 26"}), {"t": "Pingu", "f": [1, 26, None]})
         self.assertEqual(ez.ordnen({"t": "Lynley", "u": "(S3E3) Denn sie dürsten"}), {"t": "Lynley", "f": [3, 3, None], "u": "Denn sie dürsten"})
         self.assertEqual(ez.ordnen({"t": "Tatort", "u": "Tatort"}), {"t": "Tatort"}); self.assertEqual(ez.ordnen({"t": "Telegiornale", "u": "27/12/2026, 12:30"}), {"t": "Telegiornale"})
+        for u, soll in (("vom 13.12.2016, 09:00 Uhr", None), ("vom 26.12.2026, 12:25:00 Uhr", None), ("Meine Schmusedecke: \\", None), ("Folge 1: Folge 1: Tim Fischer", "Folge 1: Tim Fischer"), ("Staffel 2", None), ("Der Fall vom 13.12.2016", "Der Fall vom 13.12.2016")):
+            self.assertEqual(ez.ordnen({"t": "Sendung", "u": u}).get("u"), soll, u)
+        self.assertEqual(ez.ordnen({"t": "Tagesschau vor 20 Jahren", "u": "vom 27.12.2006"})["u"], "vom 27.12.2006")
     def test_gleiche_sendung(self):
         for a, c in (("Navy CIS", "Navy CIS: Der Fall"), ("Tatort: Dann sind wir Helden", "Tatort"), ("Die Simpsons", "DIE SIMPSONS")): self.assertTrue(ez.gleiche_sendung(a, c), (a, c))
         for a, c in (("Tatort: A geht um", "Tatort: Der Stille"), ("ZIB", "Wetter"), ("", "x"), ("Es", "Espresso")): self.assertFalse(ez.gleiche_sendung(a, c), (a, c))
@@ -98,12 +102,16 @@ class Einzelheiten(unittest.TestCase):
         a = [p(0, .5, "Serie"), p(.5, 1, "Serie"), p(1, 2, "Anderes")]
         c = [p(0, .5, "Serie", u="Eins", f=[1, 1, None]), p(.5, 1, "Serie", u="Zwei", f=[1, 2, None]), p(1, 2, "Fremd", u="Falsch")]
         ez.abgleich(a, [c]); self.assertEqual([x.get("u") for x in a], ["Eins", "Zwei", None]); self.assertEqual(a[1]["f"], [1, 2, None])
+    def test_abgleich_nie_von_der_nachbarfolge(self):
+        a = [p(0, 1/30, "Serie"), p(1/30, 1/15, "Serie"), p(1, 2, "Charité", u="Hoffnung", d="Staffel zwei.")]
+        c = [p(1/36, 1/16, "Serie", u="Eins", f=[1, 1, None], k=["Krimiserie"]), p(1.12, 2, "Charité", u="Neue Zeit", f=[4, 1, None], a=["X Y"])]
+        ez.abgleich(a, [c]); self.assertEqual([x.get("u") for x in a], [None, "Eins", "Hoffnung"]); self.assertEqual(a[0].get("k"), ["Krimiserie"]); self.assertNotIn("a", a[2]); self.assertNotIn("f", a[2])
     def test_zaehlfehler(self):
         w = ez.Folgenwissen()
         for i in range(1, 9): w.merke({"t": "Yellowstone", "u": f"Folgentitel {i} lang", "f": [3, i, None]})
         l = {"x": [{"t": "Yellowstone", "u": f"Folgentitel {i} lang", "g": [3, i + 1, 10]} for i in range(1, 9)] + [{"t": "Yellowstone", "u": "Ganz neue Folge", "g": [3, 10, 10]}, {"t": "Unbekannt", "u": "Irgendwas hier", "g": [2, 5, 9]}]}
         w.vergleiche(l); w.entscheide(l)
-        self.assertEqual([x["f"][1] for x in l["x"][:8]], list(range(1, 9))); self.assertEqual(l["x"][8]["f"], [3, 9, None]); self.assertEqual(l["x"][9]["f"], [2, None, None]); self.assertFalse(any("g" in x for x in l["x"]))
+        self.assertEqual([x["f"][1] for x in l["x"][:8]], list(range(1, 9))); self.assertEqual(l["x"][8]["f"], [3, None, None]); self.assertEqual(l["x"][9]["f"], [2, None, None]); self.assertFalse(any("g" in x for x in l["x"]))
     def test_arten(self):
         self.assertEqual(ez.arten(["Series", "Animated", "Série d'animation"]), ["Serie", "Animation"]); self.assertEqual(ez.arten(["Entertainment _ Animation"]), ["Unterhaltung", "Animation"])
 

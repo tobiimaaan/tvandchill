@@ -16,6 +16,6 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHumanReadableCopyright</key><string>Dein Fernsehprogramm, jeden Tag frisch</string>
-  <key>TVChillAdresse</key><string>https://tobiimaaan.github.io/tv-chill/</string>
-  <key>TVChillProjekt</key><string>tobiimaaan/tv-chill</string>
+  <key>TVChillAdresse</key><string>https://tobiimaaan.github.io/tvandchill/</string>
+  <key>TVChillProjekt</key><string>tobiimaaan/tvandchill</string>
 </dict></plist>

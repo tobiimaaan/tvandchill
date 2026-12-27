@@ -104,7 +104,7 @@ jobs:
       # Darum kommt etwa einmal im Monat der aktuelle Stand in den Verlauf.
       # Läuft auch, wenn vorher etwas schiefging: sonst schläft der Zeitplan nach einer langen Störung ein.
       - name: Verlauf schreiben
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && github.event_name == 'schedule' && hashFiles('sender.json') != '' }}
         run: |
           alter=$(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 86400 ))
           if [ "$alter" -ge 25 ]; then

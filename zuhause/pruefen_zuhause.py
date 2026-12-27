@@ -82,6 +82,19 @@ class Zuhause(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(os.path.join(ORDNER, "stand"))), sorted(["300", "meins", os.path.basename(t.staende()[0])]))      # Unbekanntes bleibt liegen
         self.assertEqual(self.hole("/epg.xml.gz")[0], 200)
         self.d.fehler, self.d.versuche = "", 0
+    def test_eigene_liste(self):
+        pfad = os.path.join(ORDNER, "sender.json"); gut = {"id": "A.de", "name": "A", "gruppe": "G", "art": "keins"}
+        def pruefe(x):
+            with open(pfad, "w", encoding="utf-8") as f: f.write(x if isinstance(x, str) else json.dumps({"sender": x}))
+            try: t.pruefe_liste(); return ""
+            except RuntimeError as e: return str(e)
+        try:
+            self.assertEqual(pruefe([gut]), ""); self.assertEqual(pruefe("\ufeff" + json.dumps({"sender": [gut]})), "")      # Windows-Editor setzt ein unsichtbares Zeichen davor
+            self.assertIn("Zeile 3", pruefe('{"sender": [\n{"id": "A"}\n,]}')); self.assertIn("fehlt die Liste", pruefe("[]")); self.assertIn("„art“", pruefe([{**gut, "art": "quatsch"}]))
+            self.assertIn("beim 2. Sender (A)", pruefe([gut, gut])); self.assertIn("„name“", pruefe([{**gut, "name": ""}])); self.assertIn("beim 1. Sender", pruefe(["x"])); self.assertIn("Quelle", pruefe([{**gut, "quellen": ["freeepg"]}]))
+            self.assertGreater(t.eigene_liste(), 0)
+        finally: os.remove(pfad)
+        t.pruefe_liste(); self.assertEqual(t.eigene_liste(), 0)
     def test_mitstarten(self):
         if os.name == "nt" and not os.environ.get("CI"): self.skipTest("fasst die Registrierung nicht an")
         alt = {k: os.environ.get(k) for k in ("HOME", "XDG_CONFIG_HOME")}

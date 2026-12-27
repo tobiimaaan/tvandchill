@@ -1,5 +1,7 @@
 # TV&Chill für den Homeserver. Am einfachsten mit: docker compose up -d
 FROM python:3.13-alpine
+LABEL org.opencontainers.image.source=https://github.com/tobiimaaan/tvandchill
+LABEL org.opencontainers.image.description="TV&Chill für zu Hause: digitale TV-Zeitung (EPG) für alle deutschen Sender"
 RUN apk add --no-cache tzdata && adduser -D -u 1000 tv && mkdir /daten && chown tv /daten
 WORKDIR /app
 COPY sender.json ./

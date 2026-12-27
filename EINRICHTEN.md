@@ -14,6 +14,8 @@ Diese Datei ist für KI-Assistenten (Claude Code, ChatGPT, Codex, Grok, Gemini u
 - Gib nicht die Adresse einer fremden Kopie weiter. Jeder bekommt seine eigene.
 - Sag erst „fertig“, wenn die Prüfung am Ende des Weges geklappt hat.
 
+Die Befehle sind für Mac und Linux geschrieben. Jeder Block läuft für sich allein. Unter Windows entweder „Git Bash“ nehmen oder sinngemäß in PowerShell übersetzen (`$ICH = gh api user --jq .login`, Python heißt dort `py`).
+
 ## Weg 1: Eigene Kopie bei GitHub
 
 Voraussetzung: ein GitHub-Konto. Für die Befehle das Programm `gh`, angemeldet mit `gh auth login` (macht der Nutzer).
@@ -31,10 +33,12 @@ Ohne `gh`, nur mit Klicks: Schritte 1 bis 6 in der [README](README.md#weg-1-bei-
 
 Bitte „Use this template“ nehmen und nicht „Fork“. In einem Fork schaltet GitHub den täglichen Zeitplan ab.
 
-**Prüfen:**
+**Prüfen** (der Lauf dauert ein bis zwei Minuten):
 
 ```bash
-gh run list -R "$ICH/tvandchill" --limit 3
+ICH=$(gh api user --jq .login)
+LAUF=$(gh run list -R "$ICH/tvandchill" --workflow programm.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run watch "$LAUF" -R "$ICH/tvandchill" --exit-status
 curl -fsSL "https://$ICH.github.io/tvandchill/epg.xml.gz" | gzip -dc | grep -c "<programme "
 ```
 
@@ -45,6 +49,7 @@ Der Lauf startet danach täglich von allein (`.github/workflows/programm.yml`). 
 **Link geheim halten (empfehlenswert):** Ohne weiteres Zutun kann jeder die Adresse erraten, der den GitHub-Namen kennt. Mit dem Geheimnis `GEHEIMES_WORT` liegt alles in einem Unterordner mit diesem Namen, und vorne steht nur eine Begrüßung. Erlaubt sind 8 bis 60 Zeichen: `a-z`, `0-9` und Bindestrich.
 
 ```bash
+ICH=$(gh api user --jq .login)
 gh secret set GEHEIMES_WORT -R "$ICH/tvandchill"
 gh workflow run programm.yml -R "$ICH/tvandchill"
 ```
@@ -53,7 +58,9 @@ gh workflow run programm.yml -R "$ICH/tvandchill"
 
 ## Weg 2: Zu Hause auf Mac, Windows oder Linux
 
-**Fertige App** (Mac und Windows): von der [Release-Seite](https://github.com/tobiimaaan/tvandchill/releases/latest), Ablauf in der [README](README.md#weg-2-am-computer). Die Apps sind nicht von Apple oder Microsoft unterschrieben. Die Warnung beim ersten Start bestätigt der Nutzer selbst.
+**Fertige App** (Mac und Windows): von der [Release-Seite](https://github.com/tobiimaaan/tvandchill/releases/latest), Ablauf in der [README](README.md#weg-2-am-computer). Die Apps sind nicht von Apple oder Microsoft unterschrieben. Die Warnung beim ersten Start bestätigt der Nutzer selbst. Blockiert Windows die App mit „Smart App Control“, gibt es keine Ausnahme für einzelne Apps. Dann Weg 1 vorschlagen oder aus dem Quelltext starten, den Schutz nicht abschalten.
+
+**Windows-Firewall:** Das Heimnetz muss als „Privates Netzwerk“ eingestellt sein und die App dort erlaubt. Prüfen mit `Get-NetConnectionProfile` (bei `NetworkCategory` soll `Private` stehen). Wurde die Nachfrage der Firewall einmal weggeklickt, gibt es eine Sperr-Regel und Windows fragt nicht mehr. Dann unter „Zugriff von App durch Firewall zulassen“ den Haken bei „Privat“ setzen.
 
 **Aus dem Quelltext** (alle Systeme, Python ab 3.9, keine Zusatz-Pakete, unter Windows zusätzlich `pip install tzdata`):
 
@@ -84,7 +91,7 @@ TVandChill/installieren.sh
 
 Das Skript fragt mit `sudo` nach dem Passwort. Programm: `/opt/tvandchill`, Daten: `/var/lib/tvandchill`, Dienst: `tvandchill.service`. Protokoll: `journalctl -u tvandchill`. Ist eine Firewall an, Anschluss 8787 (TCP) im Heimnetz freigeben.
 
-**Docker:** [docker-compose.yml](docker-compose.yml) nehmen, `docker compose up -d`. Daten liegen im Volume `tvandchill`. Neue Version: `docker compose build --pull --no-cache && docker compose up -d`.
+**Docker:** [docker-compose.yml](docker-compose.yml) nehmen, `docker compose up -d`. Daten liegen im Volume `tvandchill`. Neue Version: `docker compose pull && docker compose up -d`. Das Image gibt es für Intel/AMD, ARM 64 und ARM 32. Wer statt des Volumes einen eigenen Ordner einbindet, gibt ihn vorher frei: `sudo chown -R 1000:1000 <ordner>`. Selbst bauen: im geladenen Projekt `docker build -t ghcr.io/tobiimaaan/tvandchill:latest .`
 
 **Prüfen (Weg 2 und 3):** Der erste Lauf dauert ein bis fünf Minuten. Vorher antwortet die Adresse mit 503.
 
@@ -105,27 +112,43 @@ Daten-Ordner ohne eigene Angabe: Mac `~/Library/Application Support/TVandChill`,
 
 ## Eigene Senderliste
 
-Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der sie erscheinen. Bei GitHub die Datei in der eigenen Kopie ändern, dann baut GitHub von allein neu. Zu Hause eine eigene `sender.json` in den Daten-Ordner legen, eigene Bilder dort in `logos/`.
+Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der sie erscheinen. Bei GitHub die Datei in der eigenen Kopie ändern, dann baut GitHub von allein neu. Zu Hause eine eigene `sender.json` in den Daten-Ordner legen, eigene Bilder dort in `logos/`. TV&Chill merkt das innerhalb einer Minute und baut neu. Ist ein Fehler in der Liste, steht er in der Übersicht, und der letzte gute Stand bleibt.
+
+| Läuft als | So kommt die Liste in den Daten-Ordner |
+| --- | --- |
+| App oder Quelltext | in den Daten-Ordner von oben kopieren |
+| Linux-Dienst | `sudo install -m 644 sender.json /var/lib/tvandchill/sender.json` |
+| Docker | `docker cp sender.json tvandchill:/daten/sender.json` |
 
 | Feld | Bedeutung |
 | --- | --- |
 | `id` | Kennung in der XMLTV-Datei, zum Beispiel `ZDF.de`. Muss einmalig sein |
-| `name` | Name des Senders, so wie er in der Fernseher-App heißt |
-| `alias` | weitere Schreibweisen, damit die Fernseher-App den Sender erkennt |
+| `name` | Name des Senders, so wie er in der Fernseher-App heißt. Darf bei keinem anderen Sender als `name` oder `alias` stehen |
+| `alias` | weitere Schreibweisen, damit die Fernseher-App den Sender erkennt. Jede nur einmal in der ganzen Liste |
 | `gruppe` | Bereich in der Übersicht |
-| `art` | `programm` oder `haupt`: hat echtes Programm. Die übrigen Arten zeigen einen Hinweis |
+| `art` | `programm` oder `haupt`: hat immer Programm, `quellen` ist Pflicht. `event`: sendet nur bei Übertragungen. `dauer`: Dauerschleife. `film`: Film-Kanal. `keins`: kein Programm bekannt. Andere Werte gibt es nicht |
+| `titel`, `hinweis` | Überschrift und Text, die erscheinen, wenn die Quellen nichts liefern |
 | `logo` | Dateiname in `logos/` |
+| `schild` | nur eine Notiz, welche Zahl oder welches Wort auf dem Logo steht |
 | `quellen` | Liste aus `[Quelle, Kennung]`, die beste zuerst. Ein dritter Wert verschiebt um Stunden |
 | `infos` | Quellen, aus denen nur Beschreibungen und Folgen ergänzt werden |
 
 - **Sender weglassen:** den ganzen Eintrag löschen.
 - **Anderer Name in der Fernseher-App:** `name` lassen und die Schreibweise unter `alias` ergänzen.
 - **Neuer Sender:** Kennung in einer der Quellen aus `QUELLEN` in `werkzeug/bauen.py` suchen (dort `<channel id="…">`), nicht raten. Logo als PNG dazulegen.
+- Hinter dem letzten Eintrag steht kein Komma.
+
+Ein Sender ohne Programm zum Abschreiben:
+
+```json
+{"id": "MeinOrtsTV.de", "name": "Mein Orts-TV", "gruppe": "Regional", "art": "keins", "titel": "Kein Programm verfügbar", "hinweis": "Für diesen Sender gibt es kein Programm."}
+```
 
 Danach prüfen:
 
 ```bash
-python3 werkzeug/pruefen.py
+python3 werkzeug/pruefen.py                                  # die Liste im Projekt
+python3 werkzeug/pruefen.py --sender /pfad/zur/sender.json   # eine eigene Liste
 python3 werkzeug/bauen.py && python3 werkzeug/pruefen.py --datei ausgabe/epg.xml.gz
 ```
 

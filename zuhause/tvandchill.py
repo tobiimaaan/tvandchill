@@ -130,6 +130,33 @@ def staende() -> list[str]:
     except OSError: return []
     return [p for n in sorted(namen, key=int, reverse=True) if os.path.exists(os.path.join(p := os.path.join(ordner, n), "fertig"))]
 
+def eigene_liste() -> float:
+    """Wann die eigene Senderliste zuletzt geändert wurde. 0, wenn es keine gibt."""
+    try: return os.path.getmtime(os.path.join(DATEN, "sender.json"))
+    except OSError: return 0
+
+def pruefe_liste():
+    """Schreibfehler in der eigenen Senderliste so melden, dass man sie findet."""
+    if not eigene_liste(): return
+    wo = "In deiner eigenen sender.json"
+    try:
+        with open(os.path.join(DATEN, "sender.json"), encoding="utf-8-sig") as f: x = json.load(f)
+    except json.JSONDecodeError as e: raise RuntimeError(f"{wo} ist ein Schreibfehler in Zeile {e.lineno} oder kurz davor. Oft ist es ein Komma zu viel oder zu wenig.") from None
+    except (OSError, UnicodeDecodeError): raise RuntimeError("Deine eigene sender.json ist nicht lesbar. Speicher sie als normalen Text (UTF-8) und prüf, ob jeder sie lesen darf.") from None
+    liste = x.get("sender") if isinstance(x, dict) else None
+    if not isinstance(liste, list) or not liste: raise RuntimeError(f"{wo} fehlt die Liste „sender“.")
+    ids = set()
+    for n, s in enumerate(liste, 1):
+        name = s.get("name") or s.get("id") if isinstance(s, dict) else None
+        wer = f"{wo} beim {n}. Sender" + (f" ({name})" if name else "")
+        for k in ("id", "name", "gruppe", "art"):
+            if not isinstance(s, dict) or not isinstance(s.get(k), str) or not s[k]: raise RuntimeError(f"{wer} fehlt die Angabe „{k}“.")
+        if s["art"] not in ("programm", "haupt", "event", "dauer", "keins", "film"): raise RuntimeError(f"{wer} steht bei „art“ ein unbekanntes Wort: {s['art']}.")
+        if s["id"] in ids: raise RuntimeError(f"{wer} kommt die Kennung {s['id']} zum zweiten Mal vor.")
+        ids.add(s["id"])
+        for q in [q for k in ("quellen", "infos") for q in (s.get(k) or [])]:
+            if not isinstance(q, list) or len(q) not in (2, 3) or not all(isinstance(y, str) for y in q[:2]): raise RuntimeError(f"{wer} stimmt eine Quelle nicht. Richtig ist zum Beispiel [\"freeepg\", \"ZDF.de\"].")
+
 def baue(ziel: str) -> int:
     """Läuft als eigener Prozess: danach ist der Speicher wieder frei, und ein Fehler reißt den Rest nicht mit."""
     if sys.stdout is None or sys.stderr is None:
@@ -183,6 +210,7 @@ class Dienst:
         self.laeuft, self.fehler, self.versuche = False, "", 0
         self.sofort, self.ende = threading.Event(), threading.Event()
         self.naechstes = self.plan()
+        self.liste = min(eigene_liste(), int(os.path.basename(s[0])) if (s := staende()) else 0)      # ist die eigene Liste neuer als der letzte Stand, gleich neu bauen
         self.fertig: dict = {}                                     # gepackte Dateien je Adresse
         self.schloss, self.prozess = threading.Lock(), None
 
@@ -198,18 +226,19 @@ class Dienst:
 
     def schleife(self):
         while not self.ende.is_set():
-            if self.sofort.is_set() or time.time() >= self.naechstes:
+            if self.sofort.is_set() or time.time() >= self.naechstes or eigene_liste() > self.liste or (self.liste and not eigene_liste()):
                 self.sofort.clear(); self.einmal()
             self.sofort.wait(20)
 
     def einmal(self):
-        self.laeuft, self.fehler = True, ""
+        self.laeuft, self.fehler, self.liste = True, "", eigene_liste()
         nummer = int(time.time())
         ziel = os.path.join(DATEN, "stand", str(nummer))
         try:
             notiz("Programm wird geholt")
             os.makedirs(os.path.join(DATEN, "stand"), exist_ok=True)
             if shutil.disk_usage(DATEN).free < 500 * 1024 * 1024: raise RuntimeError("Auf dem Computer ist fast kein Platz mehr frei. TV&Chill braucht etwa 500 Megabyte.")
+            pruefe_liste()
             befehl = [sys.executable] + ([] if FERTIG else [os.path.abspath(__file__)]) + ["--bauen", ziel]
             mehr = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
             with open(os.path.join(DATEN, "letzter-bau.txt"), "w", encoding="utf-8") as f:
@@ -223,7 +252,7 @@ class Dienst:
             notiz("Fertig. Das Programm ist frisch.")
         except Exception as e:
             self.versuche += 1
-            self.fehler = str(e) if isinstance(e, RuntimeError) else f"Beim Holen ging etwas schief: {e}"
+            self.fehler = str(e) if isinstance(e, RuntimeError) else "TV&Chill darf nicht in seinen Daten-Ordner schreiben." + (" Gib den Ordner auf dem Server frei: sudo chown -R 1000:1000 <dein Ordner>" if DOCKER else f" Es geht um diesen Ordner: {DATEN}") if isinstance(e, PermissionError) else f"Beim Holen ging etwas schief: {e}"
             self.naechstes = time.time() + min(10 * 60 * 2 ** (self.versuche - 1), 4 * 3600)      # 10, 20, 40 Minuten … höchstens 4 Stunden
             notiz(self.fehler)
             shutil.rmtree(ziel, ignore_errors=True)

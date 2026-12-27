@@ -2,8 +2,7 @@
 # Danach im Browser öffnen: http://<adresse-des-servers>:8787
 services:
   tvandchill:
-    build: https://github.com/tobiimaaan/tvandchill.git#main
-    image: tvandchill
+    image: ghcr.io/tobiimaaan/tvandchill:latest
     container_name: tvandchill
     restart: unless-stopped
     ports:

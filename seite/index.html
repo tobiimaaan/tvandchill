@@ -242,7 +242,8 @@ async function hole(pfad) {
 /* ---------- Version für zu Hause: Knöpfe und Lage des Dienstes auf diesem Computer ---------- */
 let dienst = null, erstesMal;
 async function lokal(befehl) {
-  const r = await fetch(BASIS + (befehl ? 'lokal/' + befehl : 'lokal.json'), {cache: 'no-store', method: befehl ? 'POST' : 'GET', headers: befehl ? {'X-TVChill': '1'} : {}});
+  const r = await fetch(BASIS + (befehl ? 'lokal/' + befehl : 'lokal.json'), {cache: 'no-store', method: befehl ? 'POST' : 'GET', headers: befehl ? {'X-TVChill': '1'} : {}})
+    .catch(() => { throw new Error('TV&Chill antwortet nicht. Vielleicht ist es beendet. Starte es an deinem Computer nochmal.'); });
   const x = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(x.fehler || 'Das hat nicht geklappt.');
   return x;
@@ -250,7 +251,7 @@ async function lokal(befehl) {
 async function zeigeDienst() {
   dienst = await lokal();
   $('#zuhause').hidden = false; $('#anstossen').hidden = false;
-  $('#adresse').textContent = dienst.adresse ? dienst.adresse + 'epg.xml.gz' : 'Öffne diese Seite mit der Adresse deines Servers';
+  $('#adresse').textContent = dienst.adresse ? dienst.adresse + 'epg.xml.gz' : dienst.docker ? 'Öffne diese Seite mit der Adresse deines Servers' : 'Gerade keine Verbindung zum Heimnetz';
   $('#logoadresse').textContent = dienst.adresse ? dienst.adresse + 'logos.txt' : '…';
   $('#kopieren').hidden = !dienst.adresse;
   $('#zuhausetext').textContent = !dienst.adresse && !dienst.docker ? 'Dieser Computer ist gerade nicht im Heimnetz. Sobald er verbunden ist, steht oben deine Adresse.'
@@ -266,6 +267,12 @@ function warteAufErstesMal() {   // beim allerersten Start gibt es noch kein Pro
   clearTimeout(erstesMal); erstesMal = setTimeout(laden, 5000);
 }
 
+let warteUhr;
+function beobachte() {   // läuft im Hintergrund schon ein Update? Dann von allein neu laden, sobald es fertig ist
+  clearTimeout(warteUhr);
+  warteUhr = setTimeout(async () => { const x = await lokal().catch(() => null); x?.laeuft ? beobachte() : laden(); }, 5000);
+}
+
 async function laden() {
   $('#neu').disabled = true;
   try {
@@ -279,6 +286,7 @@ async function laden() {
     if (!stand) {
       lage('schlecht', 'Programm nicht erreichbar');
       $('#liste').innerHTML = '<p id="nichts">Gerade kommt kein Programm an.</p>';
+      if (LOKAL) { clearTimeout(erstesMal); erstesMal = setTimeout(laden, 5000); }
     }
     meldung(LOKAL ? 'TV&Chill antwortet nicht. Vielleicht ist es beendet. Starte es an deinem Computer nochmal, dann klick hier.' : 'Ich erreiche deine Adresse gerade nicht. Prüf kurz, ob dein Internet geht, und versuch es dann nochmal.', 'Nochmal versuchen', laden, true);
   } finally { $('#neu').disabled = false; }
@@ -302,7 +310,9 @@ function zeigeLage(ausSpeicher) {
   $('#anstossen').hidden = !kannStarten;
   if (ausSpeicher) meldung('Ich erreiche deine Adresse gerade nicht. Du siehst den letzten gespeicherten Stand.', 'Nochmal versuchen', laden);
   else if (wartetAuf && stand.stand <= wartetAuf) meldung(LAEUFT);
-  else if (alter >= 30) meldung('Das tägliche Update hat zuletzt nicht geklappt. Bei einzelnen Sendern kann das Programm schon fehlen.' + (dienst?.fehler ? ' ' + dienst.fehler : ''), kannStarten ? 'Update jetzt starten' : '', stossen, alter >= 54);
+  else if (dienst?.laeuft) { meldung(LAEUFT); beobachte(); }
+  else if (dienst?.fehler) meldung(`Das letzte Update hat nicht geklappt. ${dienst.fehler} TV&Chill versucht es bald von allein nochmal.`, 'Update jetzt starten', stossen, alter >= 54);
+  else if (alter >= 30) meldung(LOKAL ? 'Das Programm ist schon etwas älter. Der Computer war wohl länger aus.' : 'Das tägliche Update hat zuletzt nicht geklappt. Bei einzelnen Sendern kann das Programm schon fehlen.', kannStarten ? 'Update jetzt starten' : '', stossen, alter >= 54);
   else if (kaputt.length > 2) meldung(`${kaputt.length} von ${stand.quellen.length} Programm-Quellen haben heute nicht geantwortet. Einzelne Sender können Lücken haben. Morgen versucht es TV&Chill wieder.`);
   else meldung('');
 }
@@ -386,8 +396,11 @@ function zeigePlan(springen) {
 /* ---------- Kleinkram ---------- */
 let rufUhr; function ruf(text) { const r = $('#ruf'); r.textContent = text; r.classList.add('auf'); clearTimeout(rufUhr); rufUhr = setTimeout(() => r.classList.remove('auf'), 3200); }
 async function kopiere(text) {
-  try { if (app) await rufeApp('kopieren', {text}); else await navigator.clipboard.writeText(text); ruf('Kopiert. Jetzt am Fernseher oder Handy einfügen.'); }
-  catch { getSelection().selectAllChildren($('#adresse')); ruf('Markiert. Jetzt noch kopieren.'); }
+  const gut = () => ruf('Kopiert. Jetzt am Fernseher oder Handy einfügen.');
+  try { if (app) await rufeApp('kopieren', {text}); else await navigator.clipboard.writeText(text); return gut(); } catch {}
+  getSelection().selectAllChildren($('#adresse'));   // im Heimnetz ohne https erlaubt der Browser nur diesen älteren Weg
+  let ok = false; try { ok = document.execCommand('copy'); } catch {}
+  ok ? gut() : ruf('Markiert. Jetzt noch kopieren.');
 }
 function vorlesen(text) {
   if (!('speechSynthesis' in window)) return;
@@ -404,6 +417,7 @@ async function anstossen() {
     const start = Date.now();
     while (wartetAuf && Date.now() - start < 12 * 60e3) {
       await new Promise(r => setTimeout(r, LOKAL ? 4000 : 20000));
+      if (!wartetAuf) break;
       if (LOKAL) { try { dienst = await lokal(); } catch {} if (!dienst.laeuft && dienst.fehler) { wartetAuf = 0; throw new Error(dienst.fehler); } }
       try { const s = await hole('stand.json'); if (!s.alt && s.daten.stand > wartetAuf) { await laden(); break; } } catch {}
     }
@@ -424,7 +438,7 @@ $('#autostart').onchange = async e => {
   catch (f) { e.target.checked = !e.target.checked; meldung(f.message, '', null, true); }
 };
 $('#beenden').onclick = async () => {
-  try { await lokal('beenden'); clearTimeout(erstesMal); lage('schlecht', 'TV&Chill ist beendet'); meldung('TV&Chill ist beendet. Der Fernseher bekommt erst wieder ein neues Programm, wenn du es wieder startest.'); }
+  try { await lokal('beenden'); clearTimeout(erstesMal); clearTimeout(warteUhr); wartetAuf = 0; $('#zuhause').hidden = $('#anstossen').hidden = true; lage('schlecht', 'TV&Chill ist beendet'); meldung('TV&Chill ist beendet. Der Fernseher bekommt erst wieder ein neues Programm, wenn du es wieder startest.'); }
   catch (f) { meldung(f.message, '', null, true); }
 };
 $('#neu').onclick = laden; $('#anstossen').onclick = anstossen;
@@ -438,6 +452,7 @@ addEventListener('keydown', e => {
 window.tvchill = {laden, suche: () => { schliesse(); $('#suche').focus(); $('#suche').select(); }, kopieren: () => $('#kopieren').click(), anstossen};
 setInterval(() => { if (stand && !document.hidden && !$('#blatt').classList.contains('auf')) { const y = scrollY; baueListe(); scrollTo(0, y); } }, 60000);
 setInterval(() => { if (!document.hidden) laden(); }, 3 * 3600e3);
+addEventListener('online', () => { if (LOKAL) laden(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && stand && jetzt() - stand.stand > 26 * 3600) laden(); });
 laden();
 </script>

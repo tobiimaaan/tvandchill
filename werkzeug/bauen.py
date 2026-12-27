@@ -360,7 +360,7 @@ def bauen(a) -> int:
     jetzt = int(a.jetzt or start)
     heute = datetime.fromtimestamp(jetzt, BERLIN).replace(hour=0, minute=0, second=0, microsecond=0)
     von, bis = int((heute - timedelta(days=TAGE_ZURUECK)).timestamp()), int((heute + timedelta(days=TAGE_VOR)).timestamp())
-    with open(a.sender or os.path.join(a.projekt, "sender.json"), encoding="utf-8") as f:
+    with open(a.sender or os.path.join(a.projekt, "sender.json"), encoding="utf-8-sig") as f:
         sender = json.load(f)["sender"]
     basis = a.adresse.rstrip("/") + "/"
     os.makedirs(a.zwischen, exist_ok=True)

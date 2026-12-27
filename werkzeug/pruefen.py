@@ -131,11 +131,12 @@ class Einzelheiten(unittest.TestCase):
     def test_arten(self):
         self.assertEqual(ez.arten(["Series", "Animated", "Série d'animation"]), ["Serie", "Animation"]); self.assertEqual(ez.arten(["Entertainment _ Animation"]), ["Unterhaltung", "Animation"])
 
-@unittest.skipUnless(os.path.exists(os.path.join(HIER, "sender.json")), "sender.json fehlt noch")
+LISTE = os.path.join(HIER, "sender.json")      # mit --sender eine andere
+
 class Senderliste(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(HIER, "sender.json"), encoding="utf-8") as f: cls.s = json.load(f)["sender"]
+        with open(LISTE, encoding="utf-8-sig") as f: cls.s = json.load(f)["sender"]
     def test_vollstaendig(self):
         for s in self.s:
             for k in ("id", "name", "gruppe", "art"): self.assertTrue(s.get(k), s)
@@ -150,10 +151,10 @@ class Senderliste(unittest.TestCase):
                 k = b.kern(n.replace("+", " plus "))
                 self.assertIn(besitzer.setdefault(k, s["id"]), (s["id"],), f"Name doppelt: {n}")
     def test_logos_da(self):
-        fehlt = [s["name"] for s in self.s if s.get("logo") and not os.path.exists(os.path.join(HIER, "logos", s["logo"]))]
+        fehlt = [s["name"] for s in self.s if s.get("logo") and not any(os.path.exists(os.path.join(o, "logos", s["logo"])) for o in (HIER, os.path.dirname(os.path.abspath(LISTE))))]
         self.assertEqual(fehlt, [])
     def test_nichts_privates(self):
-        with open(os.path.join(HIER, "sender.json"), encoding="utf-8") as f: t = f.read()
+        with open(LISTE, encoding="utf-8-sig") as f: t = f.read()
         self.assertIsNone(re.search(r"https?://|@|username|password|:\d{4,5}\b", t))
 
 def datei_pruefen(pfad: str) -> int:
@@ -179,5 +180,6 @@ def datei_pruefen(pfad: str) -> int:
     return 1 if fehler else 0
 
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("--datei"); x, rest = a.parse_known_args()
+    a = argparse.ArgumentParser(); a.add_argument("--datei"); a.add_argument("--sender"); x, rest = a.parse_known_args()
+    LISTE = x.sender or LISTE
     sys.exit(datei_pruefen(x.datei)) if x.datei else unittest.main(argv=[sys.argv[0]] + rest)

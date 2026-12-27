@@ -134,6 +134,7 @@ Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der
 | --- | --- |
 | `id` | Kennung in der XMLTV-Datei, zum Beispiel `ZDF.de`. Muss einmalig sein |
 | `kennung` | darf fehlen. Steht hier etwas, gilt es in der XMLTV-Datei statt `id`. Am besten genau das, was in deiner Senderliste bei `tvg-id` steht, zum Beispiel `zdf.de`. Muss einmalig sein, groß oder klein macht keinen Unterschied |
+| `fest` | darf fehlen. Hast du einen Sender in deiner Fernseher-App von Hand zugeordnet, trag hier seine Kennung ein. Dann warnt dich die Prüfung, wenn sie sich ändert |
 | `name` | Name des Senders, so wie er in der Fernseher-App heißt. Darf bei keinem anderen Sender als `name` oder `alias` stehen |
 | `alias` | weitere Schreibweisen, damit die Fernseher-App den Sender erkennt. Jede nur einmal in der ganzen Liste |
 | `gruppe` | Bereich in der Übersicht |

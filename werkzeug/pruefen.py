@@ -161,6 +161,10 @@ class Senderliste(unittest.TestCase):
         besitzer = {}
         for s in self.s:       # Groß und klein zählt für viele Apps nicht. Auch die „id“ eines anderen Senders ist tabu.
             for k in {b.kennung(s).lower(), s["id"].lower()}: self.assertEqual(besitzer.setdefault(k, s["id"]), s["id"], f"Kennung doppelt: {k}")
+    def test_feste_kennung(self):
+        """„fest“: In der Fernseher-App von Hand zugeordnet. Ändert sich die Kennung, ist der Sender dort leer"""
+        for s in self.s:
+            if "fest" in s: self.assertEqual(b.kennung(s), s["fest"], f"{s['name']}: Kennung ist fest vergeben")
     def test_logos_da(self):
         fehlt = [s["name"] for s in self.s if s.get("logo") and not any(os.path.exists(os.path.join(o, "logos", s["logo"])) for o in (HIER, os.path.dirname(os.path.abspath(LISTE))))]
         self.assertEqual(fehlt, [])

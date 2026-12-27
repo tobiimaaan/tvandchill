@@ -18,7 +18,7 @@ from datetime import datetime
 from email.utils import formatdate
 from urllib.parse import unquote, urlsplit
 
-VERSION = "1.2"
+VERSION = "1.3"
 FERTIG = bool(getattr(sys, "frozen", False))                       # als fertige App gepackt?
 WURZEL = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLATZ = "http://tvandchill.invalid/"                               # steht in den gebauten Dateien, beim Ausliefern kommt die echte Adresse hinein

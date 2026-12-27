@@ -9,12 +9,12 @@ Die Version für zu Hause. Sie holt alle vier Stunden das Programm und gibt dir 
 
 Beim ersten Start fragen Mac und Windows nach, weil die Apps keine bezahlte Unterschrift haben. Was du dann anklickst, steht in der [Anleitung](https://github.com/tobiimaaan/tvandchill#weg-2-am-computer).
 
-**Neu in 1.2:**
+**Neu in 1.3:**
 
-- **Sicherer:** Eine fremde Webseite konnte TV&Chill bisher mit einem Trick beenden oder das Mitstarten umschalten. Das geht nicht mehr. Hol dir darum bitte die neue Version.
-- **Öfter frisch:** Das Programm kommt jetzt alle vier Stunden neu. So haben auch Pluto TV und ähnliche Sender den ganzen Tag Programm.
-- **Sport:** Vor dem Titel steht „Live“ oder „Replay“, wenn es sicher ist.
-- **Eigene Senderliste:** Bei Schreibfehlern steht jetzt genau da, welcher Sender gemeint ist.
+- **Viel mehr Infos:** Bei rund 28.000 Sendungen steht jetzt die Folge, die Runde oder wer gegen wen spielt. Vorher waren es knapp 16.000.
+- **Texte beim Sport:** Liefert ein Sender keine Beschreibung, steht da jetzt kurz, was das ist, seit wann es das gibt und wer zuletzt gewonnen hat.
+
+**Du hast noch 1.1 oder älter?** Dann hol dir bitte die neue Version. Seit 1.2 kann keine fremde Webseite mehr TV&Chill beenden oder das Mitstarten umschalten. Außerdem kommt das Programm alle vier Stunden neu.
 
 Deine Adresse bleibt gleich. Starte einfach die neue Version, sie löst die alte ab. Unter Linux nimmst du denselben Befehl wie beim Einrichten. Mit Docker: `docker compose pull && docker compose up -d`
 

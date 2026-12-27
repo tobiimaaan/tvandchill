@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Das deutsche Fernsehprogramm für IPTV-Apps. Mit Logos, Beschreibung, Staffel und Folge.
+Eine digitale TV-Zeitung (EPG) für alle deutschen Sender. Mit Logos, Beschreibung, Staffel und Folge.
 Es erneuert sich jeden Tag von allein.
 
 **Adresse für den Fernseher (XMLTV):**

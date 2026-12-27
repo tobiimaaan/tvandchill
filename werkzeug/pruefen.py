@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bauen as b
 import einzelheiten as ez
+import fakten
 import uebertragung as ut
 HIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 H = 3600
@@ -102,6 +103,8 @@ class Einzelheiten(unittest.TestCase):
             p = ez.ordnen({"t": t}); self.assertEqual((p["t"], p.get("f")), (titel, f))
         self.assertEqual(ez.ordnen({"t": "Pingu", "u": "S1:E26 Folge 26"}), {"t": "Pingu", "f": [1, 26, None]})
         self.assertEqual(ez.ordnen({"t": "Lynley", "u": "(S3E3) Denn sie dürsten"}), {"t": "Lynley", "f": [3, 3, None], "u": "Denn sie dürsten"})
+        for u, f, soll in (("Staffel 2 - Folge 2", [2, 2, None], None), ("Staffel 2, Folge 3: Der Fall", [2, 3, None], "Der Fall"), ("Road to the Americas - Episode 1", [None, 1, None], "Road to the Americas"), ("Das Finale: Folge 10", [None, 10, None], "Das Finale")):
+            x = ez.ordnen({"t": "Sendung", "u": u}); self.assertEqual((x.get("f"), x.get("u")), (f, soll), u)
         self.assertEqual(ez.ordnen({"t": "Tatort", "u": "Tatort"}), {"t": "Tatort"}); self.assertEqual(ez.ordnen({"t": "Telegiornale", "u": "27/12/2026, 12:30"}), {"t": "Telegiornale"})
         for u, soll in (("vom 13.12.2016, 09:00 Uhr", None), ("vom 26.12.2026, 12:25:00 Uhr", None), ("Meine Schmusedecke: \\", None), ("Folge 1: Folge 1: Tim Fischer", "Folge 1: Tim Fischer"), ("Staffel 2", None), ("Der Fall vom 13.12.2016", "Der Fall vom 13.12.2016")):
             self.assertEqual(ez.ordnen({"t": "Sendung", "u": u}).get("u"), soll, u)
@@ -134,6 +137,23 @@ class Einzelheiten(unittest.TestCase):
         a = [p(0, .5, "Serie"), p(.5, 1, "Serie"), p(1, 2, "Anderes")]
         c = [p(0, .5, "Serie", u="Eins", f=[1, 1, None]), p(.5, 1, "Serie", u="Zwei", f=[1, 2, None]), p(1, 2, "Fremd", u="Falsch")]
         ez.abgleich(a, [c]); self.assertEqual([x.get("u") for x in a], ["Eins", "Zwei", None]); self.assertEqual(a[1]["f"], [1, 2, None])
+    def test_anreichern(self):
+        """Folge und Paarung kommen dazu, Bilder nicht. Was schon da ist oder nicht dieselbe Sendung ist, bleibt"""
+        a = {"x": [p(20, 24, "World Darts Championship 26/27"), p(1, 2, "Film", d="Ein langer Text, der auf jeden Fall so stehen bleiben muss, wie er ist."), p(2, 3, "Anderes")], "nur hier": [p(1, 2, "A")]}
+        ez.anreichern(a, {"x": [p(20, 24, "World Darts Championship 26/27", u="Tag 14 - Session 2", b="https://x/y.jpg", w="L"), p(1, 2, "Film", d="Kurz.", a=["A B"]), p(2, 3, "Fremd", u="Falsch")]})
+        self.assertEqual(a["x"][0], p(20, 24, "World Darts Championship 26/27", u="Tag 14 - Session 2", w="L")); self.assertEqual((a["x"][1]["a"], a["x"][1]["d"][:9]), (["A B"], "Ein lange")); self.assertNotIn("u", a["x"][2])
+    def test_fakten(self):
+        """Eigener Text nur, wo keiner steht, nur beim richtigen Sport und nie veraltet"""
+        t = lambda titel, **k: fakten.text_fuer(p(20, 24, titel, **k))
+        self.assertIn("Luke Littler", t("World Darts Championship 26/27")); self.assertIn("Luke Littler", t("Live: Darts - WM")); self.assertIn("LASK", t("Replay Fußball: Österreichische Bundesliga")); self.assertIn("1963", t("Bundesliga 26/27")); self.assertIn("Arsenal", t("Live PL: Hull City - Leeds United, 18. Spieltag"))
+        for x in ("Handball: Bundesliga", "2. Bundesliga: A - B", "Premier League Darts", "Bundesliga Features 25/26", "Fußball: Bundesliga Classic", "Es folgt: LIVE NBA", "Tatort", "Darts Features", "Volleyball: Champions League"): self.assertEqual(t(x), "", x)
+        alt = t("Replay: PDC World Darts Championship 2014"); self.assertIn("1994", alt); self.assertNotIn("Titelverteidiger", alt)
+        self.assertNotIn("Titelverteidiger", fakten.text_fuer(p(20 + 24 * 30, 24 + 24 * 30, "World Darts Championship 26/27")))
+        lang = "Ein Text vom Sender, der lang genug ist und deshalb genau so stehen bleibt, wie er ist."
+        g = {"a": [p(1, 2, "Serie A 26/27"), p(2, 3, "Serie A 26/27", d=lang), p(3, 4, "Live NBA: A @ B", d="Aus der Arena."), p(4 + 24 * 400, 5 + 24 * 400, "Frauen Bundesliga 27/28")]}
+        self.assertEqual(fakten.ergaenzen(g), 3); self.assertEqual(g["a"][1]["d"], lang); self.assertTrue(g["a"][2]["d"].startswith("Aus der Arena.\nDie NBA"))
+        vorher = copy.deepcopy(g); self.assertEqual(fakten.ergaenzen(g), 0); self.assertEqual(g, vorher)      # beim zweiten Mal kommt nichts dazu
+        for _, immer, zuletzt, bis in fakten.FAKTEN: self.assertTrue(immer.endswith(".") and (not zuletzt or zuletzt.endswith(".") and bis))
     def test_abgleich_nie_von_der_nachbarfolge(self):
         a = [p(0, 1/30, "Serie"), p(1/30, 1/15, "Serie"), p(1, 2, "Charité", u="Hoffnung", d="Staffel zwei.")]
         c = [p(1/36, 1/16, "Serie", u="Eins", f=[1, 1, None], k=["Krimiserie"]), p(1.12, 2, "Charité", u="Neue Zeit", f=[4, 1, None], a=["X Y"])]
@@ -237,7 +257,7 @@ class LiveOderReplay(unittest.TestCase):
         self.assertEqual(self.titel(([p(2, 2.25, "Doppelpass Highlights der Woche")], x))[0], ["Doppelpass Highlights der Woche"])
         self.assertEqual(self.titel(([p(2, 4.25, "Hertha - Bochum, 3. Spieltag")], x))[0], ["Hertha - Bochum, 3. Spieltag"])      # die Listen sind sich nicht einig
     def test_keine_uebertragung(self):
-        for t, k in (("Going Pro (7)", ["Dokumentation"]), ("scooore Brasilien! Der Rückblick", []), ("PL: Match of the Week: Die Analyse", []), ("scooore Libertadores! Road to the Final", [])): self.assertEqual(self.titel(([p(1, 2, t, w="R", k=k)],))[0], [t])
+        for t, k in (("Going Pro (7)", ["Dokumentation"]), ("scooore Brasilien! Der Rückblick", []), ("PL: Match of the Week: Die Analyse", []), ("Die PS Profis: Rennen Posche 964", []), ("scooore Libertadores! Road to the Final", [])): self.assertEqual(self.titel(([p(1, 2, t, w="R", k=k)],))[0], [t])
     def test_konferenz(self):
         self.assertEqual(self.titel(([p(1, 3, "Live PL: Samstags-Konferenz", w="L")],), ([p(1, 3, "Fußball: England, Premier League", u="Samstags-Konferenz, 17. Spieltag")],))[1], ["Live Fußball: England, Premier League"])
     def test_wer_spielt(self):

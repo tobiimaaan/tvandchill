@@ -6,7 +6,7 @@ VERSION = re.search(r'^VERSION = "(.+)"', open(os.path.join(SPECPATH, "tvandchil
 def ordner(name):
     o = os.path.join(WURZEL, name)
     return [(os.path.join(o, d), name) for d in sorted(os.listdir(o)) if not d.startswith((".", "Icon"))]
-a = Analysis([os.path.join(SPECPATH, "tvandchill.py")], pathex=[os.path.join(WURZEL, "werkzeug")], hiddenimports=["bauen", "einzelheiten", "uebertragung", "certifi", "tzdata"],
+a = Analysis([os.path.join(SPECPATH, "tvandchill.py")], pathex=[os.path.join(WURZEL, "werkzeug")], hiddenimports=["bauen", "einzelheiten", "fakten", "uebertragung", "certifi", "tzdata"],
              datas=[(os.path.join(WURZEL, "sender.json"), ".")] + ordner("logos") + ordner("seite") + collect_data_files("tzdata"), excludes=["tkinter", "unittest", "pydoc"])
 symbol = os.path.join(WURZEL, "App", "AppIcon.icns") if sys.platform == "darwin" else os.path.join(SPECPATH, "symbol.ico")
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="TVandChill", console=False, icon=symbol, upx=False)

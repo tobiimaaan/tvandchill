@@ -86,6 +86,7 @@ NUR_DATUM = re.compile(r"vom \d\d?\.\s?\d\d?\.\s?\d{4}(,? \d\d?[:.]\d\d([:.]\d\d
 _SE = r"S(\d{1,2})\s*[/.:-]?\s*E(\d{1,4})"
 def aus_text(t: str):
     """Findet Angaben wie (S06/E03), (3/8), Folge 12 im Text. Gibt (Folge, bereinigter Text) zurück."""
+    if m := re.match(r"Staffel (\d{1,2})\s*[-–,/:]\s*(?:Folge|Episode) (\d{1,4})\b\s*[-–:,]?\s*", t, re.I): return _gut(m[1], m[2]), t[m.end():]
     if m := re.search(r"\s*[(\[]\s*" + _SE + r"\s*[)\]]\s*|(?:^|\s)" + _SE + r"(?=\s|$)", t, re.I):
         f = _gut(m[1] or m[3], m[2] or m[4])
         rest = re.sub(r"\s+", " ", t[:m.start()] + " " + t[m.end():]).strip(" -–:,")
@@ -111,7 +112,7 @@ def ordnen(p: dict) -> dict:
             p.setdefault("f", f)
             u = rest
             if p["f"][1]:                         # die Nummer steht schon vorne dran
-                u = re.sub(r"^(Folge|Episode|Ep\.)\s*\d+\s*[:–-]\s*", "", u, flags=re.I)
+                u = re.sub(r"^(Folge|Episode|Ep\.)\s*\d+\s*[:–-]\s*|\s*[:|–-]\s+(Folge|Episode|Ep\.)\s*\d+$", "", u, flags=re.I)
                 if re.fullmatch(r"\(?(Folge|Episode|Ep\.)\s*\d+\)?", u, re.I): u = ""
         if re.fullmatch(r"[\d\s/.:,()-]*", u) or re.fullmatch(r"\d+\. Staffel|Staffel \d+", u): u = ""
         if NUR_DATUM.fullmatch(u) and not re.search(r"vor \d+ Jahren", p["t"]): u = ""      # Tagesschau „vom 13.12.2016“ läuft heute
@@ -147,6 +148,15 @@ def ergaenze(p: dict, x: dict, folge: bool = True):
         eigen = p.get("k", [])
         if not eigen or (not GENAU.search(eigen[0]) and GENAU.search(x["k"][0])):
             p["k"] = list(dict.fromkeys(x["k"] + eigen))[:3]
+
+def anreichern(ziel: dict, quelle: dict):
+    """Zwei Quellen mit demselben Programm: Einzelheiten zur selben Sendung übernehmen. Bilder nicht, die machen die Datei nur groß."""
+    for kanal, liste in ziel.items():
+        da = {x["s"]: x for x in quelle.get(kanal, ())}
+        for p in liste:
+            if (x := da.get(p["s"])) and gleiche_sendung(p["t"], x["t"]):
+                ergaenze(p, {k: v for k, v in x.items() if k != "b"})
+                if x.get("w") and not p.get("w"): p["w"] = x["w"]
 
 def abgleich(prog: list, listen: list[list]) -> int:
     """Zu jeder Sendung in prog die passende aus den anderen Listen suchen. Gibt die Zahl der Treffer zurück."""

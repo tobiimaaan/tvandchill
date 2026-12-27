@@ -28,7 +28,7 @@ RUNDE = re.compile(r"spieltag|\brunde\b|finale?s?\b|\bweek \d|\bspiel \d|\(?(19|
 REIHE = re.compile(r"weltcup|superprestige|trophy|world snooker tour|snooker: |\bUCI\b", re.I)
 RENNEN = re.compile(r"\brennen\b|\brace\b|qualifying|freies training|\bsprint\b|\d\. lauf|abfahrt|slalom|super-g|\bhs ?\d|etappe|zeitfahren|massenstart|staffel(lauf|rennen)|verfolgung|\d\. (runde|tag)\b|(halb|viertel|achtel)?finale\b|turniertag", re.I)
 # Sendungen über Sport: da ist „alt oder neu“ keine Frage
-SENDUNG = re.compile(r"(hin|rück)runde \d|report|review|vorschau|preview|rückblick|stor(y|ies)\b|\bdoku|magazin|wrapped|official film|kompakt\b|torparade|alle (tore|spiele)|features|\btalk|podcast|best of|rewind|playing through|backstage|gute freunde|all in\b|originals|tennisgötter|weg nach|news\b|countdown|history|spieltags-sprint|schnelldurchlauf|road to|analysen?\b|vorbericht|game ?day|warm-?up|spezial\b(?!-)|\bhighlights\b(?!.* [-–@] |.*[A-Z]@)", re.I)
+SENDUNG = re.compile(r"(hin|rück)runde \d|report|review|vorschau|preview|rückblick|stor(y|ies)\b|\bdoku|magazin|wrapped|official film|kompakt\b|torparade|alle (tore|spiele)|features|\btalk|podcast|best of|rewind|playing through|backstage|gute freunde|ps profis|all in\b|originals|tennisgötter|weg nach|news\b|countdown|history|spieltags-sprint|schnelldurchlauf|road to|analysen?\b|vorbericht|game ?day|warm-?up|spezial\b(?!-)|\bhighlights\b(?!.* [-–@] |.*[A-Z]@)", re.I)
 TURNIER = re.compile(r"championship|world cup|\bcup\b|\bwm\b|\bem\b|grand prix|\bgp\b|finale?|masters|open\b|olymp", re.I)
 
 NIE_LIVE = re.compile(r"spezial\b(?!-)|\bdoku|highlights|best of|rückblick|review|classic match|\bretro\b", re.I)      # steht da trotzdem „Live“, ist es ein Versehen

@@ -22,6 +22,7 @@ from xml.sax.saxutils import escape, quoteattr
 from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import einzelheiten as ez
+import fakten
 import uebertragung as ut
 from einzelheiten import falten, kern
 
@@ -37,7 +38,7 @@ QUELLEN = {
 }
 # Zählt Folgen oft eins zu hoch. Die Nummern werden erst geprüft (siehe Folgenwissen)
 UNSICHERE_FOLGEN = {"epgshareDE"}
-# Gleiche Daten wie FreeEPG: wird nur gebraucht, wenn FreeEPG ausfällt
+# Gleiches Programm wie FreeEPG, aber mit Folge, Paarung und Mitwirkenden: Die kommen bei FreeEPG dazu. Fällt FreeEPG aus, springt sie ganz ein
 ERSATZ = {"iptvepg": "freeepg"}
 MAX_DATEI = 400 * 1024 * 1024
 MAX_DAUER = 120                                  # Sekunden je Versuch
@@ -396,12 +397,9 @@ def bauen(a) -> int:
             if q == "letzter" and a.letzter:         # die Version für zu Hause hat ihren letzten Stand auf der Platte
                 try: shutil.copy(a.letzter, os.path.join(a.zwischen, "letzter.xml")); return {"ok": True}
                 except OSError as e: return {"ok": False, "fehler": str(e)[:200]}
-            return hole(q, quellen[q][1], os.path.join(a.zwischen, q + ".xml"), 1 if q == "letzter" else 3)
-        sofort = [q for q in quellen if q not in ERSATZ]
+            return hole(q, quellen[q][1], os.path.join(a.zwischen, q + ".xml"), 1 if q == "letzter" else 2 if q in ERSATZ else 3)
         with ThreadPoolExecutor(4) as ex:
-            stand_q = dict(zip(sofort, ex.map(laden, sofort)))
-        for q, fuer in ERSATZ.items():   # nur holen, wenn die Haupt-Quelle ausfällt
-            stand_q[q] = {"ok": False, "ruht": True} if stand_q[fuer]["ok"] else laden(q)
+            stand_q = dict(zip(quellen, ex.map(laden, quellen)))
     else:
         stand_q = {q: {"ok": os.path.exists(os.path.join(a.zwischen, q + ".xml"))} for q in quellen}
     gesucht["letzter"] = {x for s in sender for x in (kennung(s), s["id"])}      # der letzte Stand kann noch die alte Kennung haben
@@ -412,11 +410,14 @@ def bauen(a) -> int:
             daten[q], fehler = lies_quelle(os.path.join(a.zwischen, q + ".xml"), gesucht[q], von, bis, None if q == "letzter" else wissen, q in UNSICHERE_FOLGEN)
             if fehler: stand_q[q]["fehler"] = fehler
             if not daten[q]: stand_q[q]["ok"] = False
-            if q != "letzter": ut.vermerken(q, daten[q], platzhalter)
-            for e, fuer in ERSATZ.items():       # geladen, aber nicht oder nur halb lesbar: jetzt doch den Ersatz holen
-                if fuer == q and (fehler or not daten[q]) and stand_q[e].get("ruht"): stand_q[e] = laden(e)
+            stand_q[q]["sender"] = len(daten[q])
         print(f"{quellen[q][0]:22} {'ok' if stand_q[q]['ok'] else 'ruht' if stand_q[q].get('ruht') else 'FEHLT':6} {len(daten.get(q, {})):4} Sender  {stand_q[q].get('fehler', '')}", flush=True)
     alt = daten.pop("letzter", {})
+    for e, fuer in ERSATZ.items():
+        if stand_q[fuer]["ok"] and not stand_q[fuer].get("fehler"):
+            if stand_q[e]["ok"]: ez.anreichern(daten[fuer], daten.pop(e))      # danach nicht mehr gebraucht. Bliebe sie, zählte dieselbe Uhrzeit doppelt
+            else: stand_q[e]["ruht"] = True                                    # fehlt sie, fehlen nur Einzelheiten
+    for q in daten: ut.vermerken(q, daten[q], platzhalter)
     for q in UNSICHERE_FOLGEN & daten.keys():
         wissen.vergleiche(daten[q])
         wissen.entscheide(daten[q])
@@ -456,7 +457,7 @@ def bauen(a) -> int:
         info[s["id"]] = {"q": benutzt, "bis": letzte, "n": sum(1 for p in prog if not p.get("h")), **({"reserve": 1} if reserve else {})}
 
     zahl = ut.eintragen(sender, programm, gute)
-    print(f"Sport: {zahl['live']} mal Live, {zahl['replay']} mal Replay")
+    print(f"Sport: {zahl['live']} mal Live, {zahl['replay']} mal Replay, {fakten.ergaenzen(programm)} mal eigener Text")
 
     # Sicherung: lieber den alten Stand online lassen als eine halbleere Liste veröffentlichen
     soll = [s for s in sender if s["art"] in ("programm", "haupt")]
@@ -503,7 +504,7 @@ def bauen(a) -> int:
                    "mitLogo": sum(1 for s in sender if s.get("logo")), "sendungen": len(echte), "mitBeschreibung": sum(1 for p in echte if p.get("d")), "mitFolge": sum(1 for p in echte if p.get("f") or p.get("u")),
                    "bytes": os.path.getsize(os.path.join(aus, "epg.xml.gz"))},
         "bis": max((i["bis"] for i in info.values()), default=0),
-        "quellen": [{"id": q, "name": quellen[q][0], "ok": stand_q[q]["ok"], "ruht": bool(stand_q[q].get("ruht")), **({"halb": 1} if stand_q[q]["ok"] and stand_q[q].get("fehler") else {}), "sender": len(daten.get(q, {}))} for q in QUELLEN],
+        "quellen": [{"id": q, "name": quellen[q][0], "ok": stand_q[q]["ok"], "ruht": bool(stand_q[q].get("ruht")), **({"halb": 1} if stand_q[q]["ok"] and stand_q[q].get("fehler") else {}), "sender": stand_q[q].get("sender", 0)} for q in QUELLEN],
         "fehlen": [s["name"] for s in soll if s not in da], "warnungen": warnungen[:50],
         "sender": [{"id": s["id"], "name": s["name"], "gruppe": s["gruppe"], "art": s["art"], "logo": s.get("logo"), "datei": dateiname(s["id"]), **({"alias": s["alias"]} if s.get("alias") else {}),
                     **info[s["id"]]} for s in sender],

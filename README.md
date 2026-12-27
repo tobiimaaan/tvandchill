@@ -85,7 +85,7 @@ docker compose up -d
 
 Öffne dann `http://<adresse-des-servers>:8787` im Browser. Dort steht deine Adresse für den Fernseher.
 
-Beides braucht nur Python ab 3.9 oder Docker, etwa 170 MB Arbeitsspeicher und 500 MB freien Platz.
+Beides braucht nur Python ab 3.9 oder Docker, etwa 220 MB Arbeitsspeicher und 500 MB freien Platz.
 
 ## Mit einer KI einrichten
 

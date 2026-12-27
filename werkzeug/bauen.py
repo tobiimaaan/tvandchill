@@ -319,20 +319,33 @@ def programm_fuer(s: dict, listen: list, infos: list, von: int, bis: int, wissen
 
 # ---------------------------------------------------------------- Ausgabe
 
+# Fernseher-Apps vergleichen ihre Senderliste mit den Namen und Kennungen aus dieser Datei. In vielen Listen steht das
+# Land davor: „|DE| DAS ERSTE“. Manche Apps lassen das nicht weg und finden „Das Erste“ dann nicht. Deshalb steht jeder
+# Name zusätzlich mit Vorsatz drin, immer nach dem richtigen Namen. Angezeigt wird überall der erste.
+VORSAETZE = ("DE", "AT", "CH", "MAG")
+
+def namen(s: dict) -> list[str]:
+    n = [s["name"]] + s.get("alias", [])
+    return n + [f"{v} | {x}" for v in VORSAETZE for x in n]
+
+def kennung(s: dict) -> str:
+    """Unter dieser Kennung steht der Sender in der fertigen Datei. „id“ bleibt für alles andere."""
+    return s.get("kennung") or s["id"]
+
 def schreibe_xmltv(pfad: str, sender: list, programm: dict, basis: str, stand: int):
     with open(pfad, "w", encoding="utf-8", newline="\n") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE tv SYSTEM "xmltv.dtd">\n')
         f.write(f'<tv date="{schreib_zeit(stand)}" generator-info-name="TV&amp;Chill">\n')
         for s in sender:
-            f.write(f'<channel id={quoteattr(s["id"])}>')
-            for n in [s["name"]] + s.get("alias", []):
+            f.write(f'<channel id={quoteattr(kennung(s))}>')
+            for n in namen(s):
                 f.write(f'<display-name lang="de">{escape(sauber(n))}</display-name>')
             if s.get("logo"):
                 f.write(f'<icon src={quoteattr(basis + "logos/" + s["logo"])}/>')
             f.write("</channel>\n")
         for s in sender:
             for p in programm[s["id"]]:
-                f.write(f'<programme start="{schreib_zeit(p["s"])}" stop="{schreib_zeit(p["e"])}" channel={quoteattr(s["id"])}>')
+                f.write(f'<programme start="{schreib_zeit(p["s"])}" stop="{schreib_zeit(p["e"])}" channel={quoteattr(kennung(s))}>')
                 f.write(f'<title lang="de">{escape(p["t"])}</title>')
                 if "u" in p: f.write(f'<sub-title lang="de">{escape(p["u"])}</sub-title>')
                 if x := ez.volltext(p): f.write(f'<desc lang="de">{escape(x)}</desc>')
@@ -386,7 +399,7 @@ def bauen(a) -> int:
             stand_q[q] = {"ok": False, "ruht": True} if stand_q[fuer]["ok"] else laden(q)
     else:
         stand_q = {q: {"ok": os.path.exists(os.path.join(a.zwischen, q + ".xml"))} for q in quellen}
-    gesucht["letzter"] = {s["id"] for s in sender}
+    gesucht["letzter"] = {x for s in sender for x in (kennung(s), s["id"])}      # der letzte Stand kann noch die alte Kennung haben
 
     daten, wissen = {}, ez.Folgenwissen()
     for q in quellen:
@@ -410,7 +423,7 @@ def bauen(a) -> int:
             l = listen_fuer(s, daten, "quellen")
             if s.get("quellen") and (any(x[0] in kaputt for x in s["quellen"]) or not any(p["e"] > jetzt and not platzhalter(p) for _, y in l for p in y)):
                 # Eine Quelle fehlt: was sie nicht liefert, kommt aus dem letzten eigenen Stand
-                if echt := [p for p in alt.get(s["id"], []) if p["t"] not in (s.get("titel"), "Kein Programm verfügbar", "Programm folgt")]: l.append(("letzter", echt))
+                if echt := [p for p in alt.get(kennung(s)) or alt.get(s["id"], []) if p["t"] not in (s.get("titel"), "Kein Programm verfügbar", "Programm folgt")]: l.append(("letzter", echt))
             listen[s["id"]] = l, listen_fuer(s, daten, "infos")
             paare[s["id"]] = widersprueche(l + listen[s["id"]][1])
             for x in paare[s["id"]]:

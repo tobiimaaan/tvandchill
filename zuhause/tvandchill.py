@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from email.utils import formatdate
 from urllib.parse import unquote, urlsplit
 
-VERSION = "1.0"
+VERSION = "1.1"
 FERTIG = bool(getattr(sys, "frozen", False))                       # als fertige App gepackt?
 WURZEL = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLATZ = "http://tvandchill.invalid/"                               # steht in den gebauten Dateien, beim Ausliefern kommt die echte Adresse hinein
@@ -154,8 +154,10 @@ def pruefe_liste():
         for k in ("id", "name", "gruppe", "art"):
             if not isinstance(s, dict) or not isinstance(s.get(k), str) or not s[k]: raise RuntimeError(f"{wer} fehlt die Angabe „{k}“.")
         if s["art"] not in ("programm", "haupt", "event", "dauer", "keins", "film"): raise RuntimeError(f"{wer} steht bei „art“ ein unbekanntes Wort: {s['art']}.")
-        if s["id"] in ids: raise RuntimeError(f"{wer} kommt die Kennung {s['id']} zum zweiten Mal vor.")
-        ids.add(s["id"])
+        if not isinstance(s.get("kennung", ""), str): raise RuntimeError(f"{wer} stimmt die Angabe „kennung“ nicht. Richtig ist zum Beispiel \"kennung\": \"zdf.de\".")
+        for k in {s["id"].lower(), (s.get("kennung") or s["id"]).lower()}:
+            if k in ids: raise RuntimeError(f"{wer} kommt die Kennung {k} zum zweiten Mal vor. Groß oder klein geschrieben macht keinen Unterschied.")
+            ids.add(k)
         for q in [q for k in ("quellen", "infos") for q in (s.get(k) or [])]:
             if not isinstance(q, list) or len(q) not in (2, 3) or not all(isinstance(y, str) for y in q[:2]): raise RuntimeError(f"{wer} stimmt eine Quelle nicht. Richtig ist zum Beispiel [\"freeepg\", \"ZDF.de\"].")
             if q[0] not in QUELLEN: raise RuntimeError(f"{wer} steht eine unbekannte Quelle: {q[0]}. Es gibt {', '.join(QUELLEN)}.")

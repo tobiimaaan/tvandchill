@@ -133,6 +133,7 @@ Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der
 | Feld | Bedeutung |
 | --- | --- |
 | `id` | Kennung in der XMLTV-Datei, zum Beispiel `ZDF.de`. Muss einmalig sein |
+| `kennung` | darf fehlen. Steht hier etwas, gilt es in der XMLTV-Datei statt `id`. Am besten genau das, was in deiner Senderliste bei `tvg-id` steht, zum Beispiel `zdf.de`. Muss einmalig sein, groß oder klein macht keinen Unterschied |
 | `name` | Name des Senders, so wie er in der Fernseher-App heißt. Darf bei keinem anderen Sender als `name` oder `alias` stehen |
 | `alias` | weitere Schreibweisen, damit die Fernseher-App den Sender erkennt. Jede nur einmal in der ganzen Liste |
 | `gruppe` | Bereich in der Übersicht |
@@ -144,7 +145,8 @@ Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der
 | `infos` | Quellen, aus denen nur Beschreibungen und Folgen ergänzt werden |
 
 - **Sender weglassen:** den ganzen Eintrag löschen.
-- **Anderer Name in der Fernseher-App:** `name` lassen und die Schreibweise unter `alias` ergänzen.
+- **Anderer Name in der Fernseher-App:** `name` lassen und die Schreibweise unter `alias` ergänzen. Vorsätze wie `DE |` brauchst du nicht, die kommen von allein dazu.
+- **Ein Sender bleibt leer, obwohl er Programm hat:** die `tvg-id` aus deiner Senderliste bei `kennung` eintragen.
 - **Neuer Sender:** Kennung in einer der Quellen aus `QUELLEN` in `werkzeug/bauen.py` suchen (dort `<channel id="…">`), nicht raten. Logo als PNG dazulegen.
 - Hinter dem letzten Eintrag steht kein Komma.
 

@@ -114,6 +114,14 @@ class Einzelheiten(unittest.TestCase):
         with tempfile.TemporaryDirectory() as o:
             f = os.path.join(o, "e.xml"); b.schreibe_xmltv(f, [s], {"a": prog}, "https://x/", T0); d, fehler = b.lies_quelle(f, {"a"}, T0 - 1, T0 + 86400)
         self.assertEqual(fehler, ""); self.assertEqual(d["a"], prog)
+    def test_namen_und_kennung(self):
+        """Der richtige Name steht vorn, die Vorsätze dahinter, und die eigene Kennung gilt überall in der Datei"""
+        s = {"id": "ZDF.de", "kennung": "zdf.de", "name": "ZDF", "alias": ["ZDF HD"], "art": "programm"}
+        with tempfile.TemporaryDirectory() as o:
+            f = os.path.join(o, "e.xml"); b.schreibe_xmltv(f, [s], {"ZDF.de": [p(0, 1, "Film")]}, "https://x/", T0); w = ET.parse(f).getroot()
+        n = [d.text for d in w.findall("channel/display-name")]
+        self.assertEqual(n[:3], ["ZDF", "ZDF HD", "DE | ZDF"]); self.assertEqual(len(n), len(set(n))); self.assertIn("AT | ZDF HD", n)
+        self.assertEqual({w.find("channel").get("id"), w.find("programme").get("channel")}, {"zdf.de"})
     def test_abgleich(self):
         a = [p(0, .5, "Serie"), p(.5, 1, "Serie"), p(1, 2, "Anderes")]
         c = [p(0, .5, "Serie", u="Eins", f=[1, 1, None]), p(.5, 1, "Serie", u="Zwei", f=[1, 2, None]), p(1, 2, "Fremd", u="Falsch")]
@@ -150,6 +158,9 @@ class Senderliste(unittest.TestCase):
             for n in [s["name"]] + s.get("alias", []):
                 k = b.kern(n.replace("+", " plus "))
                 self.assertIn(besitzer.setdefault(k, s["id"]), (s["id"],), f"Name doppelt: {n}")
+        besitzer = {}
+        for s in self.s:       # Groß und klein zählt für viele Apps nicht. Auch die „id“ eines anderen Senders ist tabu.
+            for k in {b.kennung(s).lower(), s["id"].lower()}: self.assertEqual(besitzer.setdefault(k, s["id"]), s["id"], f"Kennung doppelt: {k}")
     def test_logos_da(self):
         fehlt = [s["name"] for s in self.s if s.get("logo") and not any(os.path.exists(os.path.join(o, "logos", s["logo"])) for o in (HIER, os.path.dirname(os.path.abspath(LISTE))))]
         self.assertEqual(fehlt, [])

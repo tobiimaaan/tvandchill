@@ -31,6 +31,7 @@ LAENDER = {
 }
 LAND = {k: ("Deutschland" if name == "deutschland" else name) for name, ks in LAENDER.items() for k in ks.split(" ")}
 LAND["VR China"] = "China"
+LAND.update({name: name for name in list(LAND.values())})      # der eigene letzte Stand nennt die Länder schon auf Deutsch
 
 _ARTEN = """series=Serie|serie=Serie|animated=Animation|animation=Animation|comedy=Comedy|adventure=Abenteuer|kids=Kinder|children=Kinder
 family=Familie|movie=Film|film=Film|documentary=Dokumentation|doku=Dokumentation|magazines=Magazin|magazine=Magazin|reports=Reportage|detective=Krimi|crime=Krimi

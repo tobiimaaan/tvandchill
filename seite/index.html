@@ -206,8 +206,9 @@ const $ = s => document.querySelector(s);
 const app = window.webkit?.messageHandlers?.app;
 const BASIS = window.TVCHILL_BASIS || new URL('./', location.href).href;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const falten = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+const falten = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[’‘´`]/g, "'");
 const eng = s => falten(s).replace(/[^\p{L}\p{N}+&]/gu, '');   // „n-tv“, „SAT 1“ und „zdf neo“ sollen auch gefunden werden
+const amAnfang = (n, q) => { const w = falten(n).split(/[^\p{L}\p{N}+&]+/u).filter(Boolean); return w.some((_, i) => w.slice(i).join('').startsWith(q)); };
 const TZ = 'Europe/Berlin';
 const fUhr = new Intl.DateTimeFormat('de-DE', {hour:'2-digit', minute:'2-digit', timeZone:TZ});
 const fTag = new Intl.DateTimeFormat('de-DE', {weekday:'short', day:'numeric', month:'numeric', timeZone:TZ});
@@ -257,7 +258,7 @@ function zeigeLage(ausSpeicher) {
   const wann = tagKey(stand.stand) === tagIn(0) ? 'heute' : tagKey(stand.stand) === tagIn(-1) ? 'gestern' : 'am ' + fTag.format(stand.stand * 1000);
   lage(alter < 30 ? 'gut' : alter < 54 ? 'alt' : 'schlecht', `Erneuert ${wann} um ${uhr(stand.stand)} Uhr. ${z.mitProgramm} Sender mit Programm.`);
   $('#adresse').textContent = stand.adresse; $('#logoadresse').textContent = stand.logos;
-  const kaputt = stand.quellen.filter(q => !q.ok && !q.ruht);
+  const kaputt = stand.quellen.filter(q => (!q.ok || q.halb) && !q.ruht);
   const stossen = app ? () => anstossen() : null;
   $('#anstossen').hidden = !app;
   if (ausSpeicher) meldung('Ich erreiche deine Adresse gerade nicht. Du siehst den letzten gespeicherten Stand.', 'Nochmal versuchen', laden);
@@ -298,14 +299,14 @@ function baueListe() {
     const p = kurz[s.id] || [];
     let i = p.findIndex(x => x[1] > t);
     let a = i >= 0 && p[i][0] <= t ? p[i] : null, b = i >= 0 ? p[a ? i + 1 : i] : null, treffer = null;
-    if (q && !falten(s.name).includes(q) && !(qe && [s.name, ...(s.alias || [])].some(x => eng(x).includes(qe)))) {
+    if (q && !falten(s.name).includes(q) && !(qe && [s.name, ...(s.alias || [])].some(x => amAnfang(x, qe)))) {
       treffer = p.find(x => !x[3] && x[1] > t && falten(x[2] + ' ' + (x[4] || '')).includes(q));
       if (!treffer) continue;
       if (treffer !== a) b = treffer;
     }
     if (s.gruppe !== letzte) { html += `<h2 class="gruppe">${esc(s.gruppe)}</h2>`; letzte = s.gruppe; }
     n++;
-    html += `<button class="zeile" data-id="${esc(s.id)}"${treffer && treffer !== a ? ' data-treffer' : ''}><span class="logo">${logoHtml(s)}</span><span class="name">${esc(s.name)}</span>${sendung(a, 'spalte1', true)}${a && a[3] && !s.n ? '<span class="sendung spalte2"></span><span class="sendung spalte3"></span>' : sendung(b, 'neben spalte2') + sendung(p.find(x => x[0] <= pt && x[1] > pt), 'neben spalte3')}</button>`;
+    html += `<button class="zeile" data-id="${esc(s.id)}"${treffer && treffer !== a ? ' data-treffer' : ''}><span class="logo">${logoHtml(s)}</span><span class="name">${esc(s.name)}</span>${sendung(a, 'spalte1', true)}${[b, p.find(x => x[0] <= pt && x[1] > pt)].map((x, i) => a && a[3] && (!x || x[3]) ? `<span class="sendung spalte${i + 2}"></span>` : sendung(x, `neben spalte${i + 2}`)).join('')}</button>`;
   }
   const war = document.activeElement?.closest?.('.zeile')?.dataset.id;
   $('#liste').innerHTML = n ? `<div class="kopfzeile"><span></span><span>Sender</span><span>Jetzt</span><span>${q ? 'Treffer oder danach' : 'Danach'}</span><span class="spalte3">20:15 Uhr</span></div>${html}` : `<p id="nichts">Nichts gefunden. Versuch es mit einem kürzeren Wort.</p>`;

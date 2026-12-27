@@ -19,7 +19,7 @@ class Regeln(unittest.TestCase):
         self.assertEqual(b.lies_zeit("20261227201500 +0100"), b.lies_zeit("20261227191500 +0000"))
         self.assertEqual(b.lies_zeit("20261227191500"), b.lies_zeit("20261227191500 +0000"))
         self.assertEqual(b.lies_zeit("202612271915 +0000"), b.lies_zeit("20261227191500 +0000"))
-        for kaputt in ("", None, "quatsch", "20261399999999 +0000"): self.assertIsNone(b.lies_zeit(kaputt))
+        for kaputt in ("", None, "quatsch", "20261399999999 +0000", "00010101000000 +0100", "99991231235959 -0100"): self.assertIsNone(b.lies_zeit(kaputt))
         self.assertEqual(b.schreib_zeit(b.lies_zeit("20261227191500 +0000")), "20261227201500 +0100")
         self.assertEqual(b.schreib_zeit(b.lies_zeit("20270627181500 +0000")), "20270627201500 +0200")
     def test_sommerzeit_tage(self):
@@ -31,18 +31,33 @@ class Regeln(unittest.TestCase):
         g = b.glaetten([p(2, 4, "B"), p(1, 3, "A"), p(1, 3, "A"), {"s": T0 + 5 * H, "e": None, "t": "C"}])
         self.assertEqual([(x["t"], (x["s"] - T0) / H, (x["e"] - T0) / H) for x in g], [("A", 1, 2), ("B", 2, 4), ("C", 5, 6)])
     def test_echte_sendung_schlaegt_pause(self):
-        g, q, _ = b.zusammen([("x", [p(0, 6, "Sendepause")]), ("y", [p(2, 4, "Fußball: Hertha")])], T0, T0 + 24 * H)
+        g, q = b.zusammen([("x", [p(0, 6, "Sendepause")]), ("y", [p(2, 4, "Fußball: Hertha")])], T0, T0 + 24 * H)
         self.assertEqual([x["t"] for x in g], ["Fußball: Hertha"]); self.assertEqual(q, ["y"])
     def test_luecken_fuellen(self):
-        g, q, _ = b.zusammen([("x", reihe(0, "AB")), ("y", reihe(1, "BCD"))], T0, T0 + 24 * H)
+        g, q = b.zusammen([("x", reihe(0, "AB")), ("y", reihe(1, "BCD"))], T0, T0 + 24 * H)
         self.assertEqual([x["t"] for x in g], list("ABCD")); self.assertEqual(q, ["x", "y"])
         self.assertTrue(all(u["e"] <= v["s"] for u, v in zip(g, g[1:])))
     def test_falsche_zeitzone_fliegt_raus(self):
         titel = [f"Sendung {chr(65 + i)}{i}" for i in range(20)]
+        def raus(l, ruf={}): return b.falsche_zeiten(l, b.widersprueche(l), ruf)
+        gut = reihe(0, titel)
         for versatz in (1, -1, 2, 8):
-            g, q, w = b.zusammen([("falsch", reihe(versatz, titel)), ("r1", reihe(0, titel)), ("r2", reihe(0, titel))], T0 - 5 * H, T0 + 60 * H)
-            self.assertEqual(w, ["falsch"]); self.assertEqual(g[0]["s"], T0)
-        _, _, w = b.zusammen([("r1", reihe(0, titel)), ("r2", reihe(0, titel))], T0, T0 + 48 * H); self.assertEqual(w, [])
+            f = reihe(versatz, titel)
+            self.assertEqual(raus([("falsch", f), ("r1", gut), ("r2", gut)]), ["falsch"])
+            self.assertEqual(raus([("r1", gut), ("falsch", f), ("r1", gut)]), ["falsch"])                  # dieselbe Quelle zweimal in der Liste
+            self.assertEqual(raus([("falsch", f), ("r1", gut)], {"falsch": 90, "r1": 40}), ["falsch"])     # Gleichstand: die anderen Sender entscheiden
+            self.assertEqual(raus([("f1", f), ("r1", gut), ("f2", reihe(versatz + 3, titel)), ("r2", gut)]), ["f2", "f1"])
+        self.assertEqual(raus([("r1", gut), ("r2", gut)]), []); self.assertEqual(raus([]), [])
+    def test_kurze_sendungen(self):
+        m = 1 / 60
+        film, wetter = [p(20, 22, "Langer Film")], [p(20, 20 + 4 * m, "Wetter"), p(21.5, 21.5 + 2 * m, "Kurz"), p(22, 22 + 4 * m, "Wetter")]
+        self.assertEqual([(x["t"], round((x["e"] - x["s"]) / 60)) for x in b.zusammen([("a", film), ("b", wetter)], T0, T0 + 48 * H)[0]], [("Langer Film", 120), ("Wetter", 4)])
+        self.assertEqual(len(b.zusammen([("a", [p(6, 6 + 2 * m, "Bluey")]), ("b", [p(6 + m / 2, 6 + 5 * m, "Bluey")])], T0, T0 + 24 * H)[0]), 1)
+    def test_falsches_ende(self):
+        g, _ = b.zusammen([("a", [p(0, 17, "Tatort")]), ("b", [p(0, 1.5, "Tatort"), p(1.5, 4, "Früh"), *reihe(4, "ABC")])], T0, T0 + 24 * H)
+        self.assertEqual([(x["t"], (x["e"] - x["s"]) / H) for x in g], [("Tatort", 1.5), ("Früh", 2.5), ("A", 1), ("B", 1), ("C", 1)])
+        g, _ = b.zusammen([("a", [p(0, 20, "Marathon")]), ("b", [p(0, 6, "Marathon")])], T0, T0 + 24 * H); self.assertEqual([(x["s"], x["e"]) for x in g], [(T0, T0 + 6 * H), (T0 + 6 * H, T0 + 20 * H)])
+        g, _ = b.zusammen([("a", [p(0, 20, "Marathon")])], T0, T0 + 24 * H); self.assertEqual([(x["s"], x["e"]) for x in g], [(T0, T0 + 20 * H)])
     def test_serienmarathon_ist_kein_versatz(self):
         a = reihe(0, ["Two and a Half Men"] * 20); self.assertEqual(b.zeitversatz(a, reihe(1, ["Two and a Half Men"] * 20)), 0)
     def test_platzhalter(self):
@@ -52,10 +67,11 @@ class Regeln(unittest.TestCase):
             self.assertFalse(b.PLATZHALTER.search(t), t)
     def test_hinweis_und_event(self):
         s = {"id": "a", "name": "A", "art": "film", "titel": "Filme rund um die Uhr", "hinweis": "Kein Programm verfügbar.", "quellen": []}
-        g, q, _ = b.programm_fuer(s, {}, T0, T0 + 48 * H)
+        g, q = b.programm_fuer(s, [], [], T0, T0 + 48 * H)
         self.assertEqual({x["t"] for x in g}, {"Filme rund um die Uhr"}); self.assertEqual(len(g), 4); self.assertEqual(q, [])
         s = {"id": "b", "name": "B", "art": "event", "hinweis": "Nur bei Spielen.", "quellen": [["x", "1"]]}
-        g, _, _ = b.programm_fuer(s, {"x": {"1": reihe(0, ["Station Off Air", "D+ Event", "Fußball", "Sendepause"])}}, T0, T0 + 48 * H)
+        d = {"x": {"1": reihe(0, ["Station Off Air", "D+ Event", "Fußball", "Sendepause"])}}
+        g, _ = b.programm_fuer(s, b.listen_fuer(s, d, "quellen"), b.listen_fuer(s, d, "infos"), T0, T0 + 48 * H)
         self.assertEqual([x["t"] for x in g][:3], ["Sendepause", "Fußball", "Sendepause"]); self.assertEqual({x["t"] for x in g[3:]}, {"Programm folgt"}); self.assertEqual(g[-1]["e"], T0 + 48 * H); self.assertEqual(g[0]["e"] - g[0]["s"], 2 * H)
     def test_abgebrochene_datei(self):
         with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False, encoding="utf-8") as f:
@@ -94,7 +110,7 @@ class Einzelheiten(unittest.TestCase):
     def test_eigener_stand_waechst_nicht(self):
         """Schreiben und wieder einlesen darf nichts verändern"""
         s = {"id": "a", "name": "A & B", "art": "programm"}
-        prog = [p(0, 1, "Klinik <1>", f=[3, 24, None], u="Der \"Fall\"", k=["Arztserie"], l="Deutschland", j="1987", d="Text & mehr.\nZweite Zeile.", a=["A B"], r="G H", fsk=12), p(1, 2, "Film", d="Nur Text.")]
+        prog = [p(0, 1, "Klinik <1>", f=[3, 24, None], u="Der \"Fall\"", k=["Arztserie"], l="Deutschland", j="1987", d="Text & mehr.\nZweite Zeile.", a=["A B"], r="G H", fsk=12), p(1, 2, "Film", d="Nur Text."), p(2, 3, "Krimi", k=["Krimi"], l="Schweden", j="2026", d="Text.")]
         with tempfile.TemporaryDirectory() as o:
             f = os.path.join(o, "e.xml"); b.schreibe_xmltv(f, [s], {"a": prog}, "https://x/", T0); d, fehler = b.lies_quelle(f, {"a"}, T0 - 1, T0 + 86400)
         self.assertEqual(fehler, ""); self.assertEqual(d["a"], prog)

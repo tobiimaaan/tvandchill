@@ -41,6 +41,7 @@ MAX_DATEI = 400 * 1024 * 1024
 MAX_DAUER = 120                                  # Sekunden je Versuch
 TAGE_VOR, TAGE_ZURUECK = 8, 1
 TOLERANZ = 5 * 60
+ZU_LANG = 6 * 3600                               # meist ein falsches Ende: kommt erst dran, wenn keine andere Quelle etwas weiß
 RESTE = re.compile(r"\s*\(Senderinfo\)\.?|^Infos zur Serie:\s*\.?\s*|Für diesen Beitrag liegen keine weiteren Informationen vor\.?")
 # Titel, hinter denen keine echte Sendung steckt
 PLATZHALTER = re.compile(
@@ -58,11 +59,11 @@ def lies_zeit(x: str | None) -> int | None:
         return None
     try:
         t = datetime.strptime(m[1] + (m[2] or "00"), "%Y%m%d%H%M%S")
-    except ValueError:
+        z = m[3] or "+0000"
+        versatz = (int(z[1:3]) * 60 + int(z[3:5])) * (1 if z[0] == "+" else -1)
+        return int((t - timedelta(minutes=versatz)).replace(tzinfo=timezone.utc).timestamp())
+    except (ValueError, OverflowError):      # ein unsinniges Datum kostet nur diese eine Sendung
         return None
-    z = m[3] or "+0000"
-    versatz = (int(z[1:3]) * 60 + int(z[3:5])) * (1 if z[0] == "+" else -1)
-    return int((t - timedelta(minutes=versatz)).replace(tzinfo=timezone.utc).timestamp())
 
 def schreib_zeit(t: int) -> str:
     return datetime.fromtimestamp(t, BERLIN).strftime("%Y%m%d%H%M%S %z")
@@ -96,6 +97,9 @@ def hole(name: str, url: str, ziel: str, versuche: int = 3) -> dict:
                     if gesamt > MAX_DATEI:
                         raise ValueError("Datei ist unerwartet groß")
                     f.write(block)
+                soll = r.headers.get("Content-Length")
+                if soll and soll.isdigit() and int(soll) != gesamt:
+                    raise ValueError("Datei ist unvollständig")
             if gesamt < 1000:
                 raise ValueError("Datei ist leer")
             os.replace(ziel + ".teil", ziel)
@@ -199,64 +203,70 @@ def platzhalter(p: dict) -> bool:
 
 # ---------------------------------------------------------------- Zusammenführen
 
-def uebereinstimmung(a: list, b: list, versatz: int) -> int:
-    """Wie viele Sendungen laufen in beiden Quellen zur gleichen Zeit (um versatz verschoben)?"""
-    zeiten = defaultdict(set)
-    for x in a:
-        zeiten[x["s"] // 600].add(kern(x["t"])[:12])
-    n = 0
-    for x in b:
-        s, k = (x["s"] + versatz) // 600, kern(x["t"])[:12]
-        if k and any(k in zeiten.get(s + d, ()) for d in (-1, 0, 1)):
-            n += 1
-    return n
-
 def zeitversatz(a: list, b: list) -> int:
     """0 = passt. Sonst die Stunden, um die Quelle b daneben liegt."""
     a, b = [x for x in a if not platzhalter(x)], [x for x in b if not platzhalter(x)]
     if len(a) < 8 or len(b) < 8 or len({kern(x["t"]) for x in b}) < 5:
         return 0
-    null = uebereinstimmung(a, b, 0)
-    best, h = max((uebereinstimmung(a, b, v * 3600), v) for v in range(-12, 13) if v)
+    zeiten = defaultdict(set)
+    for x in a: zeiten[x["s"] // 600].add(kern(x["t"])[:12])
+    titel = [(x["s"], k) for x in b if (k := kern(x["t"])[:12])]
+    def gleich(versatz: int) -> int:      # wie viele Sendungen laufen in beiden Quellen zur gleichen Zeit (um versatz verschoben)?
+        return sum(any(k in zeiten.get((s + versatz) // 600 + d, ()) for d in (-1, 0, 1)) for s, k in titel)
+    null = gleich(0)
+    if len(titel) <= 2 * null + 2:        # mehr als ein Drittel passt schon: keine Verschiebung möglich
+        return 0
+    best, h = max((gleich(v * 3600), v) for v in range(-12, 13) if v)
     return h if best >= 6 and best > 2 * null + 2 else 0
 
-def zusammen(listen: list[tuple[str, list]], von: int, bis: int) -> tuple[list, list[str], list[str]]:
+def widersprueche(listen: list[tuple[str, list]]) -> list[tuple[str, str]]:
+    """Paare von Quellen, die dasselbe Programm zu verschiedenen Uhrzeiten melden."""
+    return [(qa, qb) for i, (qa, a) in enumerate(listen) for qb, b in listen[i + 1:] if qa != qb and zeitversatz(a, b)]
+
+def falsche_zeiten(listen: list, paare: list, ruf: dict) -> list[str]:
+    """Welche Quellen fliegen raus? Die mit den meisten Widersprüchen, bei Gleichstand die, die auch bei anderen Sendern auffällt."""
+    raus, reihenfolge = [], list(dict.fromkeys(q for q, _ in listen))
+    while paare:
+        n = defaultdict(int)
+        for q in (q for x in paare for q in x): n[q] += 1
+        schlimm = max(n, key=lambda q: (n[q], ruf.get(q, 0), reihenfolge.index(q)))
+        raus.append(schlimm)
+        paare = [x for x in paare if schlimm not in x]
+    return raus
+
+def zusammen(listen: list[tuple[str, list]], von: int, bis: int) -> tuple[list, list[str]]:
     """Beste Quelle zuerst, Lücken aus den nächsten füllen. Platzhalter kommen ganz zuletzt."""
-    warnung = []
-    if len(listen) > 1:  # Quellen mit falscher Zeitzone aussortieren: die Mehrheit gewinnt
-        falsch = defaultdict(int)
-        for i, (qa, a) in enumerate(listen):
-            for qb, b in listen[i + 1:]:
-                if zeitversatz(a, b):
-                    falsch[qa] += 1; falsch[qb] += 1
-        if falsch:
-            schlimm = max(falsch.values())
-            # bei Gleichstand (nur zwei Quellen) wird der hinteren misstraut
-            raus = [q for q, _ in listen if falsch[q] == schlimm][-1]
-            listen = [x for x in listen if x[0] != raus]
-            warnung.append(raus)
     belegt: list[dict] = []
     benutzt: list[str] = []
     def einfuegen(p: dict) -> bool:
         for x in belegt:
-            tol = min(TOLERANZ, (p["e"] - p["s"]) // 2, (x["e"] - x["s"]) // 2)      # sonst stehen Zwei-Minuten-Sendungen doppelt drin
-            if p["s"] < x["e"] - tol and p["e"] > x["s"] + tol:
+            # Kleine Überschneidungen sind erlaubt, aber nie mehr als die halbe Sendung.
+            # Sonst stehen Zwei-Minuten-Sendungen doppelt drin oder schneiden einen ganzen Film ab.
+            if min(p["e"], x["e"]) - max(p["s"], x["s"]) > min(TOLERANZ, (p["e"] - p["s"]) // 2, (x["e"] - x["s"]) // 2):
                 return False
         belegt.append(p)
         return True
+    def reste(p: dict) -> list:
+        """Von einem überlangen Eintrag nur die Stücke nehmen, für die es sonst nichts gibt und vor denen dieselbe Sendung läuft."""
+        stuecke, ab, davor = [], p["s"], True
+        for x in sorted((x for x in belegt if x["s"] < p["e"] and x["e"] > p["s"]), key=lambda x: x["s"]):
+            if davor: stuecke.append((ab, x["s"]))
+            ab, davor = max(ab, x["e"]), kern(x["t"]) == kern(p["t"]) and x["e"] - x["s"] > 3 * 3600
+        if davor: stuecke.append((ab, p["e"]))
+        return [{**p, "s": s, "e": e} for s, e in stuecke if e - s >= 3600]
     for echt in (True, False):
         for q, liste in listen:
             neu = 0
             for p in liste:
-                if platzhalter(p) != echt and p["e"] > von and p["s"] < bis:
-                    neu += einfuegen(dict(p))
+                if (platzhalter(p) or p["e"] - p["s"] > ZU_LANG) != echt and p["e"] > von and p["s"] < bis:
+                    neu += sum(einfuegen(x) for x in ([dict(p)] if echt or platzhalter(p) else reste(p)))
             if neu and q not in benutzt:
                 benutzt.append(q)
     belegt.sort(key=lambda x: x["s"])
     for a, b in zip(belegt, belegt[1:]):
         if a["e"] > b["s"]:
             a["e"] = b["s"]
-    return [x for x in belegt if x["e"] > x["s"]], benutzt, warnung
+    return [x for x in belegt if x["e"] > x["s"]], benutzt
 
 def hinweis_bloecke(titel: str, text: str, von: int, bis: int, stunden: int = 12) -> list:
     tag = datetime.fromtimestamp(von, BERLIN).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -283,16 +293,17 @@ def verschoben(liste: list, stunden: float) -> list:
     v = int(stunden * 3600)
     return [{**p, "s": p["s"] + v, "e": p["e"] + v} for p in liste] if v else liste
 
-def programm_fuer(s: dict, daten: dict, von: int, bis: int, wissen: ez.Folgenwissen | None = None) -> tuple[list, list, list]:
-    # Ein Eintrag in "quellen" ist [Quelle, Kennung] oder [Quelle, Kennung, Stunden später]
-    listen = [(x[0], verschoben(daten[x[0]][x[1]], x[2] if len(x) > 2 else 0)) for x in s.get("quellen", []) if daten.get(x[0], {}).get(x[1])]
-    prog, benutzt, warnung = zusammen(listen, von, bis) if listen else ([], [], [])
+def listen_fuer(s: dict, daten: dict, feld: str) -> list[tuple[str, list]]:
+    """Ein Eintrag in "quellen" oder "infos" ist [Quelle, Kennung] oder [Quelle, Kennung, Stunden später]"""
+    return [(x[0], verschoben(daten[x[0]][x[1]], x[2] if len(x) > 2 else 0)) for x in s.get(feld, []) if daten.get(x[0], {}).get(x[1])]
+
+def programm_fuer(s: dict, listen: list, infos: list, von: int, bis: int, wissen: ez.Folgenwissen | None = None) -> tuple[list, list]:
+    prog, benutzt = zusammen(listen, von, bis)
     if prog and s["art"] in ("dauer",) and len({kern(p["t"]) for p in prog}) <= 1:
         prog, benutzt = [], []       # Dauerschleife ohne echte Titel: lieber ein klarer Hinweis
     if prog:
         # Folge, Folgentitel, Mitwirkende: aus allen Quellen zusammentragen, die diesen Sender kennen
-        weitere = [verschoben(daten[x[0]][x[1]], x[2] if len(x) > 2 else 0) for x in s.get("infos", []) if daten.get(x[0], {}).get(x[1])]
-        ez.abgleich(prog, [l for _, l in listen] + weitere)
+        ez.abgleich(prog, [l for _, l in listen + infos])
         for p in prog if wissen else []:
             if not p.get("h") and not (p.get("f") or [0, 0])[1] and (w := wissen.kenne(p)): p["f"] = [w[0], w[1], None]
         # Reicht eine Quelle nur wenige Stunden, steht danach ein ehrlicher Hinweis statt einer Lücke
@@ -301,9 +312,9 @@ def programm_fuer(s: dict, daten: dict, von: int, bis: int, wissen: ez.Folgenwis
             weiter = min(bis, ende + 12 * 3600)
             prog.append({"s": ende, "e": weiter, "t": "Programm folgt", "d": "Das Programm für diese Zeit kommt mit einem der nächsten Updates.", "h": 1})
             ende = weiter
-        return pausen_benennen(prog, s.get("hinweis", "") if s["art"] == "event" else ""), benutzt, warnung
+        return pausen_benennen(prog, s.get("hinweis", "") if s["art"] == "event" else ""), benutzt
     titel = s.get("titel") or "Kein Programm verfügbar"
-    return hinweis_bloecke(titel, s.get("hinweis") or "Für diesen Sender ist kein Programm verfügbar.", von, bis), [], warnung
+    return hinweis_bloecke(titel, s.get("hinweis") or "Für diesen Sender ist kein Programm verfügbar.", von, bis), []
 
 
 # ---------------------------------------------------------------- Ausgabe
@@ -380,22 +391,44 @@ def bauen(a) -> int:
             daten[q], fehler = lies_quelle(os.path.join(a.zwischen, q + ".xml"), gesucht[q], von, bis, None if q == "letzter" else wissen, q in UNSICHERE_FOLGEN)
             if fehler: stand_q[q]["fehler"] = fehler
             if not daten[q]: stand_q[q]["ok"] = False
+            for e, fuer in ERSATZ.items():       # geladen, aber nicht oder nur halb lesbar: jetzt doch den Ersatz holen
+                if fuer == q and (fehler or not daten[q]) and stand_q[e].get("ruht"): stand_q[e] = laden(e)
         print(f"{quellen[q][0]:22} {'ok' if stand_q[q]['ok'] else 'ruht' if stand_q[q].get('ruht') else 'FEHLT':6} {len(daten.get(q, {})):4} Sender  {stand_q[q].get('fehler', '')}", flush=True)
     alt = daten.pop("letzter", {})
     for q in UNSICHERE_FOLGEN & daten.keys():
         wissen.vergleiche(daten[q])
         wissen.entscheide(daten[q])
 
+    # Erst alle Sender ansehen: welche Quelle liegt mit den Uhrzeiten daneben?
+    kaputt = {q for q, x in stand_q.items() if q != "letzter" and not x.get("ruht") and (not x["ok"] or x.get("fehler"))}
+    def sammeln():
+        listen, paare, ruf = {}, {}, defaultdict(int)
+        for s in sender:
+            l = listen_fuer(s, daten, "quellen")
+            if s.get("quellen") and (any(x[0] in kaputt for x in s["quellen"]) or not any(p["e"] > jetzt and not platzhalter(p) for _, y in l for p in y)):
+                # Eine Quelle fehlt: was sie nicht liefert, kommt aus dem letzten eigenen Stand
+                if echt := [p for p in alt.get(s["id"], []) if p["t"] not in (s.get("titel"), "Kein Programm verfügbar", "Programm folgt")]: l.append(("letzter", echt))
+            listen[s["id"]] = l, listen_fuer(s, daten, "infos")
+            paare[s["id"]] = widersprueche(l + listen[s["id"]][1])
+            for x in paare[s["id"]]:
+                for q in x: ruf[q] += 1
+        return listen, paare, ruf
+    listen, paare, ruf = sammeln()
+    if ruf:      # Widerspricht eine Quelle bei vielen Sendern, stimmt ihre ganze Uhr nicht: dann komplett weglassen
+        (q, n), zweite = max(ruf.items(), key=lambda x: x[1]), sorted(ruf.values())[-2]
+        if n >= 20 and n > 1.5 * zweite and q != "letzter":
+            daten.pop(q); kaputt.add(q); stand_q[q].update(ok=False, fehler="Die Uhrzeiten stimmen heute nicht")
+            print(f"{quellen[q][0]}: Uhrzeiten falsch bei {n} Vergleichen, wird heute weggelassen")
+            listen, paare, ruf = sammeln()
+
     programm, info, warnungen = {}, {}, []
     for s in sender:
-        prog, benutzt, warn = programm_fuer(s, daten, von, bis, wissen)
-        reserve = False
-        if not benutzt and s.get("quellen"):
-            echt = [p for p in alt.get(s["id"], []) if not platzhalter(p) and p["t"] not in (s.get("titel"), "Kein Programm verfügbar", "Programm folgt")]
-            if any(p["e"] > jetzt for p in echt):
-                prog, benutzt, reserve = echt, ["letzter"], True
+        l, i = listen[s["id"]]
+        raus = falsche_zeiten(l + i, paare[s["id"]], ruf)
+        prog, benutzt = programm_fuer(s, [x for x in l if x[0] not in raus], [x for x in i if x[0] not in raus], von, bis, wissen)
+        reserve = "letzter" in benutzt
         programm[s["id"]] = prog
-        warnungen += [f'{s["name"]}: Quelle {w} hatte falsche Uhrzeiten und wurde weggelassen' for w in warn]
+        warnungen += [f'{s["name"]}: Quelle {w} hatte falsche Uhrzeiten und wurde weggelassen' for w in raus]
         letzte = max((p["e"] for p in prog if not p.get("h")), default=0)
         info[s["id"]] = {"q": benutzt, "bis": letzte, "n": sum(1 for p in prog if not p.get("h")), **({"reserve": 1} if reserve else {})}
 
@@ -441,7 +474,7 @@ def bauen(a) -> int:
                    "mitLogo": sum(1 for s in sender if s.get("logo")), "sendungen": len(echte), "mitBeschreibung": sum(1 for p in echte if p.get("d")), "mitFolge": sum(1 for p in echte if p.get("f") or p.get("u")),
                    "bytes": os.path.getsize(os.path.join(aus, "epg.xml.gz"))},
         "bis": max((i["bis"] for i in info.values()), default=0),
-        "quellen": [{"id": q, "name": quellen[q][0], "ok": stand_q[q]["ok"], "ruht": bool(stand_q[q].get("ruht")), "sender": len(daten.get(q, {}))} for q in QUELLEN],
+        "quellen": [{"id": q, "name": quellen[q][0], "ok": stand_q[q]["ok"], "ruht": bool(stand_q[q].get("ruht")), **({"halb": 1} if stand_q[q]["ok"] and stand_q[q].get("fehler") else {}), "sender": len(daten.get(q, {}))} for q in QUELLEN],
         "fehlen": [s["name"] for s in soll if s not in da], "warnungen": warnungen[:50],
         "sender": [{"id": s["id"], "name": s["name"], "gruppe": s["gruppe"], "art": s["art"], "logo": s.get("logo"), "datei": dateiname(s["id"]), **({"alias": s["alias"]} if s.get("alias") else {}),
                     **info[s["id"]]} for s in sender],

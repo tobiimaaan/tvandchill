@@ -136,12 +136,15 @@ class Zuhause(unittest.TestCase):
     def test_fremdes_programm(self):
         import socket
         with socket.create_server(("127.0.0.1", 0)) as s:
+            s.settimeout(1)
             def rede():
-                for _ in range(3):
+                while True:
                     try: c, _a = s.accept(); c.sendall(b"220 Hallo, ich bin etwas anderes\r\n"); c.close()
-                    except OSError: return
-            threading.Thread(target=rede, daemon=True).start()
+                    except socket.timeout: return
+                    except OSError: pass
+            faden = threading.Thread(target=rede, daemon=True); faden.start()
             p = s.getsockname()[1]; self.assertIsNone(t.frage(p)); self.assertTrue(t.besetzt(p))
+            faden.join(10)                                               # Linux hält den Anschluss offen, solange noch jemand darauf wartet
         self.assertFalse(t.besetzt(p))
     def test_anschluss_belegt(self):
         s = t.oeffne_server(); self.assertIsNone(s)                      # läuft schon: kein zweites Mal starten

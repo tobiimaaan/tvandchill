@@ -23,7 +23,7 @@ jobs:
           - { system: ubuntu-24.04, python: "3.9" }
           - { system: ubuntu-24.04-arm, python: "3.13" }
           - { system: windows-latest, python: "3.13" }
-          - { system: macos-latest, python: "3.13" }
+          - { system: macos-15, python: "3.13" }
     runs-on: ${{ matrix.system }}
     timeout-minutes: 10
     steps:

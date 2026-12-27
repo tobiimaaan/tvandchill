@@ -27,7 +27,7 @@ Du willst es nicht selbst machen? Dann lass dir von einer KI helfen: [Fertige Te
 
 1. Melde dich bei [GitHub](https://github.com) an. Ein Konto kostet nichts.
 2. Öffne [diese Seite](https://github.com/new?template_owner=tobiimaaan&template_name=tvandchill&owner=@me&name=tvandchill&visibility=public). Damit machst du dir deine eigene Kopie. Nimm nicht den Knopf „Fork“, dort läuft das tägliche Update nicht.
-3. Als Name steht dort `tvandchill`, darunter ist „Public“ ausgewählt. Lass beides so und klick unten auf den grünen Knopf.
+3. Als Name soll dort `tvandchill` stehen, und darunter soll „Public“ ausgewählt sein. Wenn nicht, stell es so ein. Klick dann unten auf den grünen Knopf.
 4. Geh in deiner Kopie auf „Settings“ (am Handy hinter den drei Punkten), dann auf „Pages“. Wähl bei „Source“ den Punkt „GitHub Actions“. Das speichert sich von allein. Die Vorschläge darunter brauchst du nicht.
 5. Geh oben auf „Actions“, links auf „Programm bauen“, dann rechts auf „Run workflow“ und nochmal auf den grünen Knopf.
 6. Nach etwa zwei Minuten kommt ein grüner Haken. Klick den Lauf an. Unten steht deine Adresse.
@@ -58,7 +58,7 @@ Deine Adresse heißt danach `https://deinname.github.io/tvandchill/dein-geheimes
 Beim ersten Mal sagt der Mac, dass er die App nicht prüfen konnte. Klick auf „Fertig“. Öffne dann gleich die Systemeinstellungen und dort „Datenschutz & Sicherheit“. Geh nach unten und klick auf „Dennoch öffnen“. Der Mac fragt noch einmal nach und will dein Mac-Passwort. Das ist nur einmal nötig. Ist der Knopf nicht da, starte TVandChill noch einmal. Er bleibt nur etwa eine Stunde stehen.
 
 **Windows:** Rechtsklick auf die Datei, „Alle extrahieren“. Schieb den Ordner dorthin, wo er bleiben soll. Darin „TVandChill“ doppelt anklicken.
-Beim ersten Mal kommt ein blaues Fenster. Klick auf „Weitere Informationen“, dann „Trotzdem ausführen“. Fragt die Firewall, erlaub den Zugriff. Sonst kommt der Fernseher nicht dran.
+Beim ersten Mal kommt ein blaues Fenster. Klick auf „Weitere Informationen“, dann „Trotzdem ausführen“. Fragt die Firewall, erlaub den Zugriff. Sonst kommt der Fernseher nicht dran. Dafür brauchst du ein Konto mit Administrator-Rechten.
 Windows hält neue Netze erst einmal für fremd. Stell dein Netz zu Hause darum um: Einstellungen, „Netzwerk und Internet“, dann WLAN oder Ethernet, dein Netz anklicken und „Privates Netzwerk“ auswählen.
 Steht in der Meldung „Smart App Control“ und es gibt keinen Knopf zum Weitermachen? Dann lässt dein Windows nur Programme mit bezahlter Unterschrift zu. Schalte den Schutz nicht extra dafür ab. Nimm lieber [Weg 1](#weg-1-bei-github).
 
@@ -132,7 +132,7 @@ Gibt es dort einen Punkt für Senderlogos, stell ihn auf „aus dem Programmfüh
 | GitHub: rotes Kreuz, „Noch ein Schalter fehlt“ | Schritt 4 von Weg 1 nachholen, dann „Run workflow“ |
 | GitHub: „404“ bei deiner Adresse | Zwei Minuten warten. Dann prüfen, ob die Kopie „Public“ ist und `tvandchill` heißt. Hast du ein geheimes Wort eingetragen? Dann gehört es in die Adresse |
 | Zu Hause: der Fernseher findet die Adresse nicht | Ist der Computer an? Sind beide im selben WLAN, nicht im Gäste-WLAN? |
-| Windows: der Fernseher kommt nicht dran, und die Firewall fragt nicht mehr | Öffne „Windows-Sicherheit“, „Firewall & Netzwerkschutz“, „Zugriff von App durch Firewall zulassen“. Such TVandChill und setz den Haken bei „Privat“. Prüf auch, ob dein Netz auf „Privates Netzwerk“ steht |
+| Windows: der Fernseher kommt nicht dran, und die Firewall fragt nicht mehr | Öffne „Windows-Sicherheit“, „Firewall & Netzwerkschutz“, „Zugriff von App durch Firewall zulassen“. Such TVandChill und setz den Haken bei „Privat“. Prüf auch, ob dein Netz auf „Privates Netzwerk“ steht. Hilft das nicht, klick TVandChill dort an und dann auf „Entfernen“. Starte den Computer neu und öffne TVandChill. Dann fragt Windows noch einmal |
 | Zu Hause: die Seite sagt, dass kein Programm ankam | Internet prüfen, dann „Update jetzt starten“. Sonst versucht es TV&Chill von allein wieder |
 | Ein Sender zeigt nur einen kurzen Hinweis | Für manche Kanäle gibt es nirgends ein Programm |
 

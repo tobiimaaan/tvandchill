@@ -22,6 +22,8 @@ class Zuhause(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.xml = stand(int(time.time()) - 60)
+        os.makedirs(os.path.join(ORDNER, "logos"))
+        with open(os.path.join(ORDNER, "logos", "gross.png"), "wb") as f: f.write(os.urandom(8_000_000))
         t.port = lambda: cls.s.server_port
         cls.s = t.Server(("127.0.0.1", 0), t.Seite); t.Seite.dienst = cls.d = t.Dienst()
         threading.Thread(target=cls.s.serve_forever, daemon=True).start()
@@ -54,9 +56,14 @@ class Zuhause(unittest.TestCase):
         self.assertEqual(self.hole("/lokal/erneuern", "boese-seite.com", "POST", X_TVChill="1")[0], 403)               # fremder Name
         self.assertFalse(self.d.sofort.is_set())
         self.assertEqual(self.hole("/lokal/erneuern", art="POST", X_TVChill="1")[0], 200); self.assertTrue(self.d.sofort.is_set()); self.d.sofort.clear()
-        self.assertEqual(self.hole("/lokal/gibtsnicht", art="POST", X_TVChill="1")[0], 404)
+        self.assertEqual(self.hole("/lokal/gibtsnicht", "localhost:8787", "POST", X_TVChill="1")[0], 404)
+        self.assertEqual(self.hole("/lokal/beenden", art="POST", X_TVChill="1")[0], 403)                               # kommt über einen Reverse Proxy
+        x = json.loads(self.hole("/lokal.json", "boese-seite.com")[1]); self.assertEqual((x["hier"], x["ordner"], x["autostart"]), (False, "", None))
+        os.environ["TVCHILL_ADRESSE"] = "https://tv.example.org/"
+        try: self.assertEqual(self.hole("/lokal/beenden", "localhost:8787", "POST", X_TVChill="1")[0], 403)
+        finally: del os.environ["TVCHILL_ADRESSE"]
         alt, t.DOCKER = t.DOCKER, True
-        try: self.assertEqual(self.hole("/lokal/beenden", art="POST", X_TVChill="1")[0], 403)
+        try: self.assertEqual(self.hole("/lokal/beenden", "localhost:8787", "POST", X_TVChill="1")[0], 403)
         finally: t.DOCKER = alt
     def test_lage(self):
         x = json.loads(self.hole("/lokal.json", "192.168.1.20:8787")[1]); self.assertEqual((x["lokal"], x["adresse"]), (1, "http://192.168.1.20:8787/")); self.assertGreater(x["stand"], 0)
@@ -91,10 +98,13 @@ class Zuhause(unittest.TestCase):
         try:
             self.assertEqual(pruefe([gut]), ""); self.assertEqual(pruefe("\ufeff" + json.dumps({"sender": [gut]})), "")      # Windows-Editor setzt ein unsichtbares Zeichen davor
             self.assertIn("Zeile 3", pruefe('{"sender": [\n{"id": "A"}\n,]}')); self.assertIn("fehlt die Liste", pruefe("[]")); self.assertIn("„art“", pruefe([{**gut, "art": "quatsch"}]))
-            self.assertIn("beim 2. Sender (A)", pruefe([gut, gut])); self.assertIn("„name“", pruefe([{**gut, "name": ""}])); self.assertIn("beim 1. Sender", pruefe(["x"])); self.assertIn("Quelle", pruefe([{**gut, "quellen": ["freeepg"]}]))
+            self.assertIn("beim 2. Sender (A)", pruefe([gut, gut])); self.assertIn("„name“", pruefe([{**gut, "name": ""}])); self.assertIn("beim 1. Sender", pruefe(["x"])); self.assertIn("Quelle", pruefe([{**gut, "quellen": ["freeepg"]}])); self.assertIn("freepg", pruefe([{**gut, "quellen": [["freepg", "ZDF.de"]]}]))
             self.assertGreater(t.eigene_liste(), 0)
         finally: os.remove(pfad)
         t.pruefe_liste(); self.assertEqual(t.eigene_liste(), 0)
+        with open(os.path.join(t.WURZEL, "werkzeug", "bauen.py"), encoding="utf-8") as f: kopf = f.read().split("QUELLEN = {")[1].split("}")[0]
+        for q in t.QUELLEN: self.assertIn(f'"{q}":', kopf)
+        self.assertEqual(kopf.count('": '), len(t.QUELLEN), kopf)
     def test_mitstarten(self):
         if os.name == "nt" and not os.environ.get("CI"): self.skipTest("fasst die Registrierung nicht an")
         alt = {k: os.environ.get(k) for k in ("HOME", "XDG_CONFIG_HOME")}
@@ -106,6 +116,33 @@ class Zuhause(unittest.TestCase):
             t.autostart(False); t.autostart(False); self.assertIs(t.autostart_ist_an(), False)
         finally:
             for k, v in alt.items(): os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    def test_uhr_ging_vor(self):
+        spaet = int(time.time()) + 86400; stand(spaet)
+        def bau(befehl, **k): stand(int(os.path.basename(befehl[-1]))); return type("P", (), {"wait": lambda s, x=0: 0, "poll": lambda s: 0})()
+        self.assertEqual(self.d.plan(), 0)
+        alt, t.subprocess.Popen = t.subprocess.Popen, bau
+        try: self.d.einmal()
+        finally: t.subprocess.Popen = alt
+        self.assertEqual(self.d.fehler, ""); self.assertNotIn(str(spaet), os.listdir(os.path.join(ORDNER, "stand"))); self.assertGreater(self.d.plan(), time.time()); self.assertEqual(t.Dienst().liste, 0)
+    def test_langsamer_fernseher(self):
+        import socket
+        alt, t.Seite.timeout = t.Seite.timeout, 1
+        try:
+            with socket.create_connection(("127.0.0.1", self.s.server_port)) as c:
+                c.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536); c.sendall(b"GET /logos/gross.png HTTP/1.0\r\nHost: x\r\n\r\n"); da = 0
+                while x := c.recv(131072): da += len(x); time.sleep(.04)
+            self.assertGreater(da, 8_000_000)
+        finally: t.Seite.timeout = alt
+    def test_fremdes_programm(self):
+        import socket
+        with socket.create_server(("127.0.0.1", 0)) as s:
+            def rede():
+                for _ in range(3):
+                    try: c, _a = s.accept(); c.sendall(b"220 Hallo, ich bin etwas anderes\r\n"); c.close()
+                    except OSError: return
+            threading.Thread(target=rede, daemon=True).start()
+            p = s.getsockname()[1]; self.assertIsNone(t.frage(p)); self.assertTrue(t.besetzt(p))
+        self.assertFalse(t.besetzt(p))
     def test_anschluss_belegt(self):
         s = t.oeffne_server(); self.assertIsNone(s)                      # läuft schon: kein zweites Mal starten
         t.merke(port=1234); self.assertEqual(t.einstellungen()["port"], 1234)

@@ -141,7 +141,7 @@ class Senderliste(unittest.TestCase):
         for s in self.s:
             for k in ("id", "name", "gruppe", "art"): self.assertTrue(s.get(k), s)
             self.assertIn(s["art"], ("programm", "haupt", "event", "dauer", "keins", "film"))
-            if s["art"] in ("programm", "haupt"): self.assertTrue(s["quellen"], s["name"])
+            if s["art"] in ("programm", "haupt"): self.assertTrue(s.get("quellen"), s["name"])
             for x in s.get("quellen", []) + s.get("infos", []): self.assertIn(x[0], b.QUELLEN); self.assertTrue(x[1]); self.assertLessEqual(len(x), 3)
     def test_eindeutig(self):
         self.assertEqual(len({s["id"] for s in self.s}), len(self.s)); self.assertEqual(len({b.dateiname(s["id"]) for s in self.s}), len(self.s))

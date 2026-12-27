@@ -37,7 +37,10 @@ Bitte „Use this template“ nehmen und nicht „Fork“. In einem Fork schalte
 
 ```bash
 ICH=$(gh api user --jq .login)
-LAUF=$(gh run list -R "$ICH/tvandchill" --workflow programm.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  LAUF=$(gh run list -R "$ICH/tvandchill" --workflow programm.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  [ -n "$LAUF" ] && break; sleep 5
+done
 gh run watch "$LAUF" -R "$ICH/tvandchill" --exit-status
 curl -fsSL "https://$ICH.github.io/tvandchill/epg.xml.gz" | gzip -dc | grep -c "<programme "
 ```
@@ -54,13 +57,20 @@ gh secret set GEHEIMES_WORT -R "$ICH/tvandchill"
 gh workflow run programm.yml -R "$ICH/tvandchill"
 ```
 
-`gh` fragt dann nach dem Wort. Es soll zufällig sein und sich am Fernseher gut tippen lassen, zum Beispiel drei Wörter und eine Zahl. GitHub zeigt es später nicht mehr an, der Nutzer muss es sich merken. Die Adresse heißt danach `https://<name>.github.io/tvandchill/<wort>/epg.xml.gz`, die alte ohne Wort hört auf zu funktionieren. Schreib das Wort nie in eine Datei des Projekts, in eine Commit-Nachricht oder in ein Issue. Das alles ist öffentlich.
+Das macht am besten der Nutzer selbst, in seinem eigenen Terminal oder mit Klicks wie in der [README](README.md#weg-1-bei-github). `gh` fragt dort nach dem Wort. Ohne Tastatur, also von einem KI-Helfer gestartet, fragt es nicht und speichert ein leeres Wort. Dann bliebe der Link erratbar. Darum danach prüfen: Die alte Adresse ohne Wort muss 404 melden.
+
+```bash
+ICH=$(gh api user --jq .login)
+curl -s -o /dev/null -w "%{http_code}\n" "https://$ICH.github.io/tvandchill/epg.xml.gz"
+```
+
+Das Wort soll zufällig sein und sich am Fernseher gut tippen lassen, zum Beispiel drei Wörter und eine Zahl. GitHub zeigt es später nicht mehr an, der Nutzer muss es sich merken. Die Adresse heißt danach `https://<name>.github.io/tvandchill/<wort>/epg.xml.gz`, die alte ohne Wort hört auf zu funktionieren. Schreib das Wort nie in eine Datei des Projekts, in eine Commit-Nachricht oder in ein Issue. Das alles ist öffentlich.
 
 ## Weg 2: Zu Hause auf Mac, Windows oder Linux
 
-**Fertige App** (Mac und Windows): von der [Release-Seite](https://github.com/tobiimaaan/tvandchill/releases/latest), Ablauf in der [README](README.md#weg-2-am-computer). Die Apps sind nicht von Apple oder Microsoft unterschrieben. Die Warnung beim ersten Start bestätigt der Nutzer selbst. Blockiert Windows die App mit „Smart App Control“, gibt es keine Ausnahme für einzelne Apps. Dann Weg 1 vorschlagen oder aus dem Quelltext starten, den Schutz nicht abschalten.
+**Fertige App** (Mac und Windows): von der [Release-Seite](https://github.com/tobiimaaan/tvandchill/releases/latest), Ablauf in der [README](README.md#weg-2-am-computer). Die Apps sind nicht von Apple oder Microsoft unterschrieben. Die Warnung beim ersten Start bestätigt der Nutzer selbst. Blockiert Windows die App mit „Smart App Control“, gibt es keine Ausnahme für einzelne Apps. Dann Weg 1 vorschlagen, den Schutz nicht abschalten. Aus dem Quelltext starten kann auch gehen, ist aber nicht getestet.
 
-**Windows-Firewall:** Das Heimnetz muss als „Privates Netzwerk“ eingestellt sein und die App dort erlaubt. Prüfen mit `Get-NetConnectionProfile` (bei `NetworkCategory` soll `Private` stehen). Wurde die Nachfrage der Firewall einmal weggeklickt, gibt es eine Sperr-Regel und Windows fragt nicht mehr. Dann unter „Zugriff von App durch Firewall zulassen“ den Haken bei „Privat“ setzen.
+**Windows-Firewall:** Das Heimnetz muss als „Privates Netzwerk“ eingestellt sein und die App dort erlaubt. Prüfen mit `Get-NetConnectionProfile` (bei `NetworkCategory` soll `Private` stehen). Wurde die Nachfrage der Firewall einmal weggeklickt, gibt es eine Sperr-Regel und Windows fragt nicht mehr. Dann unter „Zugriff von App durch Firewall zulassen“ den Haken bei „Privat“ setzen. Hilft das nicht, den Eintrag dort entfernen und neu starten, dann fragt Windows wieder.
 
 **Aus dem Quelltext** (alle Systeme, Python ab 3.9, keine Zusatz-Pakete, unter Windows zusätzlich `pip install tzdata`):
 
@@ -104,9 +114,9 @@ In `lokal.json` steht unter `adresse` die Adresse im Heimnetz und unter `fehler`
 
 | Umgebungsvariable | Wirkung |
 | --- | --- |
-| `TVCHILL_PORT` | anderer Anschluss statt 8787 |
+| `TVCHILL_PORT` | anderer Anschluss statt 8787. Wird gemerkt |
 | `TVCHILL_DATEN` | anderer Daten-Ordner |
-| `TVCHILL_ADRESSE` | feste Adresse, zum Beispiel hinter einem Reverse Proxy: `https://tv.example.org/` |
+| `TVCHILL_ADRESSE` | feste Adresse, zum Beispiel hinter einem Reverse Proxy: `https://tv.example.org/`. Beenden und Mitstarten gehen dann nicht mehr über die Übersicht, nur über das System |
 
 Daten-Ordner ohne eigene Angabe: Mac `~/Library/Application Support/TVandChill`, Windows `%LOCALAPPDATA%\TVandChill`, Linux `~/.local/share/tvandchill`. Dort liegen auch `protokoll.txt` und `letzter-bau.txt`.
 
@@ -118,7 +128,7 @@ Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der
 | --- | --- |
 | App oder Quelltext | in den Daten-Ordner von oben kopieren |
 | Linux-Dienst | `sudo install -m 644 sender.json /var/lib/tvandchill/sender.json` |
-| Docker | `docker cp sender.json tvandchill:/daten/sender.json` |
+| Docker | `chmod a+r sender.json && docker cp sender.json tvandchill:/daten/sender.json` |
 
 | Feld | Bedeutung |
 | --- | --- |

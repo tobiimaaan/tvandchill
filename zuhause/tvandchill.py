@@ -13,7 +13,7 @@ Eigene Senderliste: eine Datei sender.json in den Daten-Ordner legen, eigene Bil
 Braucht nur Python ab 3.9, keine Zusatz-Pakete.
 """
 from __future__ import annotations
-import argparse, gzip, http.server, ipaddress, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser, zlib
+import argparse, gzip, http.client, http.server, ipaddress, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser, zlib
 from datetime import datetime, timedelta
 from email.utils import formatdate
 from urllib.parse import unquote, urlsplit
@@ -135,6 +135,8 @@ def eigene_liste() -> float:
     try: return os.path.getmtime(os.path.join(DATEN, "sender.json"))
     except OSError: return 0
 
+QUELLEN = ("freeepg", "iptvepg", "epgshareDE", "epgshareAT", "epgshareCH", "pluto", "samsung")
+
 def pruefe_liste():
     """Schreibfehler in der eigenen Senderliste so melden, dass man sie findet."""
     if not eigene_liste(): return
@@ -156,6 +158,7 @@ def pruefe_liste():
         ids.add(s["id"])
         for q in [q for k in ("quellen", "infos") for q in (s.get(k) or [])]:
             if not isinstance(q, list) or len(q) not in (2, 3) or not all(isinstance(y, str) for y in q[:2]): raise RuntimeError(f"{wer} stimmt eine Quelle nicht. Richtig ist zum Beispiel [\"freeepg\", \"ZDF.de\"].")
+            if q[0] not in QUELLEN: raise RuntimeError(f"{wer} steht eine unbekannte Quelle: {q[0]}. Es gibt {', '.join(QUELLEN)}.")
 
 def baue(ziel: str) -> int:
     """Läuft als eigener Prozess: danach ist der Speicher wieder frei, und ein Fehler reißt den Rest nicht mit."""
@@ -172,10 +175,13 @@ def baue(ziel: str) -> int:
     eigene, alte = os.path.join(DATEN, "sender.json"), staende()
     arg = ["--projekt", WURZEL, "--ausgabe", ziel, "--zwischen", os.path.join(DATEN, "zwischen"), "--adresse", PLATZ, "--nur-daten",
            "--letzter", os.path.join(alte[0], "epg.xml.gz") if alte else os.path.join(DATEN, "gibt-es-noch-nicht")]
-    if os.path.exists(eigene): arg += ["--sender", eigene]
+    if os.path.exists(eigene): arg += ["--sender", eigene, "--mindest", "0.01"]      # bei einer kurzen Liste darf ein einzelner Sender ohne Programm nicht alles aufhalten
     try: ergebnis = bauen.bauen(bauen.argumente().parse_args(arg))
     finally: shutil.rmtree(os.path.join(DATEN, "zwischen"), ignore_errors=True)      # die geladenen Quellen braucht danach keiner mehr
     if ergebnis == 0:
+        with open(os.path.join(ziel, "stand.json"), encoding="utf-8") as f: q = json.load(f)["quellen"]
+        with open(eigene if os.path.exists(eigene) else os.path.join(WURZEL, "sender.json"), encoding="utf-8-sig") as f: braucht = any(s.get("quellen") or s.get("infos") for s in json.load(f)["sender"])
+        if braucht and not any(x["ok"] for x in q): return 2       # keine einzige Quelle erreicht: bald nochmal versuchen, nicht erst morgen
         teile_schreiben(ziel)
         open(os.path.join(ziel, "fertig"), "w").close()
     return ergebnis
@@ -210,9 +216,13 @@ class Dienst:
         self.laeuft, self.fehler, self.versuche = False, "", 0
         self.sofort, self.ende = threading.Event(), threading.Event()
         self.naechstes = self.plan()
-        self.liste = min(eigene_liste(), int(os.path.basename(s[0])) if (s := staende()) else 0)      # ist die eigene Liste neuer als der letzte Stand, gleich neu bauen
+        self.liste = self.gebaute_liste()                          # hat sich die eigene Liste seit dem letzten Stand geändert, gleich neu bauen
         self.fertig: dict = {}                                     # gepackte Dateien je Adresse
         self.schloss, self.prozess = threading.Lock(), None
+
+    def gebaute_liste(self) -> float:
+        try: return float(lies(os.path.join(staende()[0], "fertig")) or 0)
+        except (OSError, ValueError, IndexError): return 0
 
     def plan(self) -> float:
         """Zwischen vier und sechs Uhr früh, bei jedem zu einer anderen Minute. War der Computer da aus, dann gleich nach dem Einschalten."""
@@ -226,8 +236,11 @@ class Dienst:
 
     def schleife(self):
         while not self.ende.is_set():
-            if self.sofort.is_set() or time.time() >= self.naechstes or eigene_liste() > self.liste or (self.liste and not eigene_liste()):
-                self.sofort.clear(); self.einmal()
+            try:
+                if self.naechstes > time.time() + 40 * 3600: self.naechstes = self.plan()      # die Uhr wurde zurückgestellt
+                if self.sofort.is_set() or time.time() >= self.naechstes or eigene_liste() != self.liste:
+                    self.sofort.clear(); self.einmal()
+            except Exception as e: notiz(f"Fehler: {e}")           # die Schleife darf nie stehen bleiben
             self.sofort.wait(20)
 
     def einmal(self):
@@ -246,8 +259,11 @@ class Dienst:
                 try: ergebnis = self.prozess.wait(45 * 60)
                 except subprocess.TimeoutExpired: self.prozess.kill(); self.prozess.wait(); raise RuntimeError("Das Holen hat zu lange gedauert.") from None
             if self.ende.is_set(): return
-            if ergebnis == 2: raise RuntimeError("Es kam zu wenig Programm an. Meist ist dann das Internet weg, oder die Quellen machen gerade Pause.")
+            if ergebnis == 2: raise RuntimeError("Es kam zu wenig Programm an. Meist ist dann das Internet weg, oder die Quellen machen gerade Pause." + (" Ist dein Internet in Ordnung, dann stimmen die Kennungen in deiner eigenen sender.json nicht." if self.liste else ""))
             if ergebnis: raise RuntimeError("Beim Bauen ging etwas schief. Einzelheiten stehen in der Datei letzter-bau.txt im Daten-Ordner.")
+            for p in staende():                                    # gebaut, als die Uhr vorging: gälte sonst für immer als der neueste
+                if int(os.path.basename(p)) > nummer: shutil.rmtree(p, ignore_errors=True)
+            with open(os.path.join(ziel, "fertig"), "w") as f: f.write(repr(self.liste))
             self.fehler, self.versuche, self.fertig, self.naechstes = "", 0, {}, self.plan()
             notiz("Fertig. Das Programm ist frisch.")
         except Exception as e:
@@ -289,13 +305,16 @@ class Seite(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def hier(self) -> bool:
-        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and not DOCKER
+        """Sitzt jemand direkt an diesem Computer? Hinter einem Reverse Proxy sähe jeder Besucher so aus, darum zählt auch der Name in der Adresszeile."""
+        name = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
+        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and ist_hier(name) and not DOCKER and not os.environ.get("TVCHILL_ADRESSE")
 
     def antwort(self, code: int, inhalt: bytes, typ: str, kopf: dict | None = None):
         self.send_response(code)
         for k, v in {"Content-Type": typ, "Content-Length": str(len(inhalt)), "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache", **(kopf or {})}.items(): self.send_header(k, v)
         self.end_headers()
-        if self.command != "HEAD": self.wfile.write(inhalt)
+        if self.command == "HEAD": return
+        for i in range(0, len(inhalt), 1 << 16): self.wfile.write(inhalt[i:i + (1 << 16)])      # so gilt die Zeitgrenze je Stück, auch langsame Fernseher bekommen alles
 
     def als_json(self, daten: dict, code: int = 200):
         self.antwort(code, json.dumps(daten, ensure_ascii=False).encode(), TYPEN[".json"])
@@ -312,7 +331,8 @@ class Seite(http.server.BaseHTTPRequestHandler):
             pfad = unquote(urlsplit(self.path).path).lstrip("/") or "index.html"
             if pfad == "lokal.json": return self.als_json(self.lage())
             self.datei(pfad)
-        except (BrokenPipeError, ConnectionResetError, socket.timeout): self.close_connection = True
+        except (BrokenPipeError, ConnectionResetError): self.close_connection = True
+        except socket.timeout: self.close_connection = True; notiz(f"Ein Gerät hat beim Laden aufgehört: {self.client_address[0]}")
         except OSError as e: notiz(f"Datei nicht lesbar: {e}"); self.antwort(500, "Gerade nicht lesbar. Bitte gleich nochmal versuchen.".encode(), TYPEN[".txt"])
 
     def datei(self, pfad: str):
@@ -408,11 +428,12 @@ def autostart(an: bool):
         if os.path.exists(datei): os.remove(datei)
         return
     os.makedirs(os.path.dirname(datei), exist_ok=True)
+    umgebung = {k: v for k in ("TVCHILL_DATEN", "TVCHILL_ADRESSE") if (v := os.environ.get(k))}      # der Anschluss steht schon in den Einstellungen
     if sys.platform == "darwin":
         import plistlib
-        with open(datei, "wb") as f: plistlib.dump({"Label": "de.tvandchill.zuhause", "ProgramArguments": befehl, "RunAtLoad": True, "ProcessType": "Background"}, f)
+        with open(datei, "wb") as f: plistlib.dump({"Label": "de.tvandchill.zuhause", "ProgramArguments": befehl, "RunAtLoad": True, "ProcessType": "Background", **({"EnvironmentVariables": umgebung} if umgebung else {})}, f)
     else:
-        teile = " ".join('"' + re.sub(r'(["\\$`])', r"\\\1", x).replace("%", "%%") + '"' for x in befehl)
+        teile = " ".join('"' + re.sub(r'(["\\$`])', r"\\\1", x).replace("%", "%%") + '"' for x in (["env"] + [f"{k}={v}" for k, v in umgebung.items()] if umgebung else []) + befehl)
         with open(datei, "w", encoding="utf-8") as f: f.write(f"[Desktop Entry]\nType=Application\nName=TV&Chill\nExec={teile}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
 
 
@@ -424,19 +445,28 @@ def frage(p: int, pfad: str = "lokal.json", befehl: bool = False) -> dict | None
         r = urllib.request.Request(f"http://127.0.0.1:{p}/{pfad}", method="POST" if befehl else "GET", headers={"X-TVChill": "1"})
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=5) as a: x = json.load(a)
         return x if isinstance(x, dict) and (befehl or x.get("lokal")) else None
-    except (OSError, ValueError): return None
+    except (OSError, ValueError, http.client.HTTPException): return None      # auch, wenn dort etwas ganz anderes antwortet
+
+def besetzt(p: int) -> bool:
+    """Antwortet auf diesem Computer schon ein anderes Programm? Manche Systeme ließen uns sonst denselben Anschluss trotzdem nehmen."""
+    try:
+        with socket.create_connection(("127.0.0.1", p), timeout=1): return True
+    except OSError: return False
 
 def oeffne_server() -> Server | None:
     """Nimmt den gemerkten Anschluss. Ist er von einem anderen Programm belegt, den nächsten freien, und merkt ihn sich."""
     wunsch, fest = port(), bool(os.environ.get("TVCHILL_PORT")) or DOCKER
     for p in [wunsch] if fest else [wunsch] + [x for x in range(PORT, PORT + 20) if x != wunsch]:
         if frage(p): return None                                   # läuft schon
-        try: s = Server(("127.0.0.1" if NUR_HIER else "", p), Seite)
+        try:
+            if besetzt(p): raise OSError("dort läuft ein anderes Programm")
+            s = Server(("127.0.0.1" if NUR_HIER else "", p), Seite)
         except OSError as e:
+            if frage(p): return None                               # ein zweites TV&Chill war nur einen Moment schneller
             if fest: raise RuntimeError(f"Anschluss {p} ist belegt: {e}") from None
             continue
         if p != wunsch: notiz(f"Anschluss {wunsch} ist belegt. TV&Chill nimmt jetzt {p}. Am Fernseher muss die Adresse angepasst werden.")
-        if not fest: merke(port=p)
+        if not DOCKER: merke(port=p)
         return s
     raise RuntimeError("Kein freier Anschluss gefunden.")
 
@@ -445,6 +475,9 @@ def dienst_starten() -> int:
     server = oeffne_server()
     if not server: notiz("TV&Chill läuft schon."); return 0
     d = Seite.dienst = Dienst()
+    if not NUR_HIER and autostart_ist_an():                        # die App liegt vielleicht inzwischen woanders
+        try: autostart(True)
+        except (OSError, RuntimeError): pass
     halt = lambda *a: threading.Thread(target=server.shutdown, daemon=True).start()
     for n in ("SIGTERM", "SIGINT", "SIGHUP"):
         if hasattr(signal, n): signal.signal(getattr(signal, n), halt)
@@ -467,7 +500,14 @@ def melde(text: str):
 def starten() -> int:
     """Doppelklick: im Hintergrund starten (falls noch nicht geschehen) und die Übersicht öffnen."""
     os.makedirs(DATEN, exist_ok=True)
-    if not frage(port()):
+    x = frage(port())
+    if x and x.get("version") != VERSION and x.get("autostart") is not None:      # eine andere Version ablösen, Docker und systemd in Ruhe lassen
+        notiz(f"Version {x.get('version')} wird durch {VERSION} ersetzt")
+        frage(port(), "lokal/beenden", True)
+        for _ in range(40):
+            time.sleep(.25)
+            if not (x := frage(port())): break
+    if not x:
         mehr = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         # Der Dienst soll weiterlaufen, wenn dieses Start-Programm sich beendet
         subprocess.Popen(startbefehl(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=DATEN, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}, **mehr)
@@ -502,10 +542,12 @@ def haupt() -> int:
         if a.beenden: return 0 if frage(port(), "lokal/beenden", True) else 1
         if a.lage: return zeige_lage()
         return starten()
-    except (OSError, RuntimeError) as e:
-        try: notiz(f"Fehler: {e}")
-        except OSError: pass
-        if not a.dienst and not a.bauen: melde(str(e))
+    except Exception as e:
+        if a.bauen:
+            import traceback
+            traceback.print_exc()                                  # landet in letzter-bau.txt
+        notiz(f"Fehler: {e}")
+        if not a.dienst and not a.bauen: melde(str(e) if isinstance(e, (OSError, RuntimeError)) else f"TV&Chill konnte nicht starten. Was los war, steht in dieser Datei:\n{os.path.join(DATEN, 'protokoll.txt')}")
         return 1
 
 if __name__ == "__main__":

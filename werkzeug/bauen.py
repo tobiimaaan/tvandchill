@@ -475,7 +475,7 @@ def bauen(a) -> int:
     json_schreiben(os.path.join(aus, "daten", "jetzt.json"), kurz)
     echte = [p for l in programm.values() for p in l if not p.get("h")]
     stand = {
-        "stand": jetzt, "version": 1, "dauer": round(time.time() - start), **({"versteckt": 1} if a.adresse_verstecken else {"adresse": basis + "epg.xml.gz", "logos": basis + "logos.txt"}),
+        "stand": jetzt, "version": 1, "dauer": round(time.time() - start), "adresse": basis + "epg.xml.gz", "logos": basis + "logos.txt",
         "zahlen": {"sender": len(sender), "mitProgramm": sum(1 for s in sender if info[s["id"]]["n"]), "sollProgramm": len(soll), "istProgramm": len(da),
                    "mitLogo": sum(1 for s in sender if s.get("logo")), "sendungen": len(echte), "mitBeschreibung": sum(1 for p in echte if p.get("d")), "mitFolge": sum(1 for p in echte if p.get("f") or p.get("u")),
                    "bytes": os.path.getsize(os.path.join(aus, "epg.xml.gz"))},
@@ -508,7 +508,6 @@ def argumente() -> argparse.ArgumentParser:
     p.add_argument("--ausgabe", default=os.path.join(hier, "ausgabe"))
     p.add_argument("--zwischen", default=os.path.join(hier, "zwischen"))
     p.add_argument("--adresse", default="http://localhost:8787/", help="unter dieser Adresse liegt das Ergebnis später")
-    p.add_argument("--adresse-verstecken", action="store_true", help="die Übersicht zeigt Besuchern nicht die eigene Adresse, sondern den Weg zur eigenen Kopie")
     p.add_argument("--sender", default="", help="andere sender.json benutzen")
     p.add_argument("--letzter", default="", help="letzter Stand als Datei statt aus dem Netz")
     p.add_argument("--nur-daten", action="store_true", help="Logos und Übersichts-Seite nicht in die Ausgabe kopieren")

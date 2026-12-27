@@ -42,7 +42,14 @@ Es sollten mehrere zehntausend Einträge sein. Adresse für den Fernseher: `http
 
 Der Lauf startet danach täglich von allein (`.github/workflows/programm.yml`). Schlägt einer fehl, bleibt der letzte gute Stand online.
 
-Soll die Übersicht Besuchern die eigene Adresse nicht zeigen: `gh variable set ADRESSE_VERSTECKEN --body 1 -R "$ICH/tvandchill"`. Wer die Adresse kennt, kann sie trotzdem öffnen.
+**Link geheim halten (empfehlenswert):** Ohne weiteres Zutun kann jeder die Adresse erraten, der den GitHub-Namen kennt. Mit dem Geheimnis `GEHEIMES_WORT` liegt alles in einem Unterordner mit diesem Namen, und vorne steht nur eine Begrüßung. Erlaubt sind 8 bis 60 Zeichen: `a-z`, `0-9` und Bindestrich.
+
+```bash
+gh secret set GEHEIMES_WORT -R "$ICH/tvandchill"
+gh workflow run programm.yml -R "$ICH/tvandchill"
+```
+
+`gh` fragt dann nach dem Wort. Es soll zufällig sein und sich am Fernseher gut tippen lassen, zum Beispiel drei Wörter und eine Zahl. GitHub zeigt es später nicht mehr an, der Nutzer muss es sich merken. Die Adresse heißt danach `https://<name>.github.io/tvandchill/<wort>/epg.xml.gz`, die alte ohne Wort hört auf zu funktionieren. Schreib das Wort nie in eine Datei des Projekts, in eine Commit-Nachricht oder in ein Issue. Das alles ist öffentlich.
 
 ## Weg 2: Zu Hause auf Mac, Windows oder Linux
 

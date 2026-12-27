@@ -12,6 +12,7 @@
 <meta property="og:locale" content="de_DE">
 <meta property="og:title" content="TV&amp;Chill">
 <meta property="og:description" content="Das deutsche Fernsehprogramm mit Logos, Beschreibung, Staffel und Folge. Jeden Tag frisch.">
+<meta name="referrer" content="no-referrer">
 <meta property="og:url" content="__ADRESSE__">
 <meta property="og:image" content="__ADRESSE__vorschau.png">
 <meta property="og:image:width" content="1280">
@@ -60,8 +61,6 @@ h1 img{display:block;height:48px;width:auto}
 .adresse code{font:600 17px/1.35 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .adresse .knopf{background:#fff;color:#00405f;border-color:#fff;grid-row:1/3;grid-column:2;padding:11px 18px}
 .adresse .knopf:hover{background:#e3f3fb}
-.adresse p{margin:0;max-width:62ch}a.knopf{text-decoration:none;display:block;text-align:center}
-.adresse[hidden]{display:none}
 #zuhause{margin:10px var(--rand) 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap}
 #zuhause[hidden],#zuhause [hidden]{display:none}#zuhause p{margin:0;flex:1 1 320px;color:var(--soft)}#zuhause label{display:flex;gap:8px;align-items:center;cursor:pointer}#zuhause input{width:18px;height:18px;accent-color:var(--blue)}
 details.hilfe{margin:10px var(--rand) 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
@@ -160,12 +159,7 @@ main{padding:0 var(--rand) 60px}
 
 <div id="meldung" role="alert" hidden><p></p><button class="knopf"></button></div>
 
-<section class="adresse" id="eigene" aria-label="Eigene Adresse" hidden>
-  <h2>Hol dir deine eigene Adresse</h2>
-  <p>TV&amp;Chill kannst du dir kostenlos selbst einrichten. Bei GitHub oder bei dir zu Hause. Danach hast du deinen eigenen Link für den Fernseher.</p>
-  <a class="knopf" href="https://github.com/tobiimaaan/tvandchill#readme">So geht es</a>
-</section>
-<section class="adresse" id="meine" aria-label="Deine Adresse für den Fernseher">
+<section class="adresse" aria-label="Deine Adresse für den Fernseher">
   <h2>Deine Adresse für den Fernseher</h2>
   <code id="adresse">…</code>
   <button class="knopf" id="kopieren">Adresse kopieren</button>
@@ -301,8 +295,7 @@ function zeigeLage(ausSpeicher) {
   const wann = tagKey(stand.stand) === tagIn(0) ? 'heute' : tagKey(stand.stand) === tagIn(-1) ? 'gestern' : 'am ' + fTag.format(stand.stand * 1000);
   lage(alter < 30 ? 'gut' : alter < 54 ? 'alt' : 'schlecht', `Erneuert ${wann} um ${uhr(stand.stand)} Uhr. ${z.mitProgramm} Sender mit Programm.`);
   if (!app && !LOKAL) {   // die Mac-App und die Version für zu Hause kennen ihre Adresse selbst
-    $('#eigene').hidden = !stand.versteckt; $('#meine').hidden = $('.hilfe').hidden = !!stand.versteckt;
-    if (stand.adresse) { $('#adresse').textContent = stand.adresse; $('#logoadresse').textContent = stand.logos; }
+    $('#adresse').textContent = stand.adresse; $('#logoadresse').textContent = stand.logos;
   }
   const kaputt = stand.quellen.filter(q => (!q.ok || q.halb) && !q.ruht);
   const kannStarten = app || LOKAL, stossen = kannStarten ? () => anstossen() : null;

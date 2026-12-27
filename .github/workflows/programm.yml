@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
   pages: write
   id-token: write
 
@@ -26,7 +27,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ !vars.ADRESSE_VERSTECKEN && steps.seite.outputs.page_url || '' }}
+      url: ${{ steps.seite.outputs.page_url }}
     steps:
       # In einer frischen Kopie ist „Pages“ noch aus. Dann gleich sagen, was fehlt, statt am Ende mit einer unklaren Meldung zu scheitern.
       - name: Ist die Seite eingeschaltet?
@@ -46,26 +47,58 @@ jobs:
           python-version: "3.13"
       - name: Prüfungen
         run: python3 werkzeug/pruefen.py
-      - name: Programm holen und bauen
+      # Mit dem Geheimnis GEHEIMES_WORT liegt alles in einem Unterordner mit diesem Namen. Wer nur den Namen des Projekts kennt, findet ihn nicht.
+      - name: Programm holen, bauen und prüfen
         env:
-          VERSTECKEN: ${{ vars.ADRESSE_VERSTECKEN && '--adresse-verstecken' || '' }}
-        run: python3 werkzeug/bauen.py --ausgabe ausgabe --zwischen zwischen --adresse "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" ${VERSTECKEN:+"$VERSTECKEN"}
-      - name: Fertige Datei prüfen
-        run: python3 werkzeug/pruefen.py --datei ausgabe/epg.xml.gz
+          WORT: ${{ secrets.GEHEIMES_WORT }}
+        run: |
+          ordner=ausgabe
+          basis="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"
+          adresse=$basis
+          if [ -n "$WORT" ]; then
+            if ! [[ "$WORT" =~ ^[a-z0-9][a-z0-9-]{6,58}[a-z0-9]$ ]]; then
+              echo "::error title=Das geheime Wort passt nicht::Erlaubt sind 8 bis 60 Zeichen. Nimm kleine Buchstaben ohne Umlaute, Ziffern und Bindestriche."
+              exit 1
+            fi
+            ordner="ausgabe/$WORT"
+            adresse="$basis$WORT/"
+          fi
+          echo "ORDNER=$ordner" >> "$GITHUB_ENV"
+          python3 werkzeug/bauen.py --ausgabe "$ordner" --zwischen zwischen --adresse "$adresse"
+          python3 werkzeug/pruefen.py --datei "$ordner/epg.xml.gz"
+          if [ -n "$WORT" ]; then      # vorne steht dann nur eine Begrüßung ohne Adresse
+            cp seite/{logo.svg,schrift.css,symbol-klein.png,symbol-start.png,vorschau.png} ausgabe/
+            sed "s#__ADRESSE__#$basis#g" marke/start.html > ausgabe/index.html
+            touch ausgabe/.nojekyll
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ausgabe
       - id: seite
         uses: actions/deploy-pages@v5
+      # Das hochgeladene Paket könnte sonst jeder mit einem GitHub-Konto einen Tag lang herunterladen und darin das geheime Wort lesen.
+      - name: Hochgeladenes Paket löschen
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$n" || echo "::warning::Das Paket ließ sich nicht löschen. GitHub löscht es morgen von allein."
+          done
       - name: Adresse zeigen
-        if: ${{ !vars.ADRESSE_VERSTECKEN }}
         env:
           SEITE: ${{ steps.seite.outputs.page_url }}
+          GEHEIM: ${{ secrets.GEHEIMES_WORT && 'ja' || '' }}
         run: |
           {
             echo "## Fertig. Das ist deine Adresse für den Fernseher"
-            echo; echo "**${SEITE}epg.xml.gz**"; echo
-            echo "Übersicht zum Anschauen: $SEITE"
+            if [ -n "$GEHEIM" ]; then
+              echo; echo "**${SEITE}DEIN-GEHEIMES-WORT/epg.xml.gz**"; echo
+              echo "Setz für DEIN-GEHEIMES-WORT das Wort ein, das du unter Secrets eingetragen hast. Hier steht es nicht, weil diese Seite jeder lesen kann."
+            else
+              echo; echo "**${SEITE}epg.xml.gz**"; echo
+              echo "Übersicht zum Anschauen: $SEITE"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       # GitHub schaltet Zeitpläne ab, wenn sich 60 Tage nichts am Projekt ändert.
       # Darum kommt etwa einmal im Monat der aktuelle Stand in den Verlauf.
@@ -76,7 +109,7 @@ jobs:
           alter=$(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 86400 ))
           if [ "$alter" -ge 25 ]; then
             [ -f verlauf.csv ] || echo "Datum;Sender;Sender mit Programm;Sendungen" > verlauf.csv
-            zahlen=$(python3 -c 'import json; z = json.load(open("ausgabe/stand.json"))["zahlen"]; print(z["sender"], z["mitProgramm"], z["sendungen"], sep=";")' 2>/dev/null || echo "Störung;;")
+            zahlen=$(python3 -c 'import json, os; z = json.load(open(os.environ["ORDNER"] + "/stand.json"))["zahlen"]; print(z["sender"], z["mitProgramm"], z["sendungen"], sep=";")' 2>/dev/null || echo "Störung;;")
             echo "$(date -u +%d.%m.%Y);$zahlen" >> verlauf.csv
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

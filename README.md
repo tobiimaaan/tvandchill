@@ -36,6 +36,15 @@ Ab jetzt holt GitHub jeden Tag von allein das neue Programm.
 
 > Steht dort schon ein Lauf mit rotem Kreuz? Das ist normal. Da war Schritt 4 noch nicht gemacht.
 
+**Willst du deinen Link geheim halten?** Sonst kann ihn jeder erraten, der deinen GitHub-Namen kennt.
+
+1. Denk dir ein geheimes Wort aus, zum Beispiel drei zufällige Wörter und eine Zahl: `lampe-tiger-brot-27`. Nimm nur kleine Buchstaben, Ziffern und Bindestriche. Schreib es dir auf.
+2. Geh in deiner Kopie auf „Settings“, dann „Secrets and variables“, dann „Actions“. Klick auf „New repository secret“.
+3. Schreib bei „Name“ `GEHEIMES_WORT` hinein und bei „Secret“ dein Wort. Klick auf „Add secret“.
+4. Starte „Programm bauen“ nochmal, so wie in Schritt 5 oben.
+
+Deine Adresse heißt danach `https://deinname.github.io/tvandchill/dein-geheimes-wort/epg.xml.gz`. Die alte ohne das Wort geht dann nicht mehr.
+
 ## Weg 2: Am Computer
 
 | Dein Computer | Herunterladen |

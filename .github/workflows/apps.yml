@@ -1,0 +1,143 @@
+name: Apps bauen
+
+# Baut die Version für zu Hause als fertige Pakete. Läuft nur, wenn eine neue Version markiert wird (zum Beispiel v1.0) oder auf Knopfdruck.
+# Jedes Paket wird vor dem Veröffentlichen einmal wirklich gestartet und muss ein vollständiges Programm liefern.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TVCHILL_OHNE_FENSTER: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  pruefen:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu-latest, python: "3.9" }
+          - { system: ubuntu-24.04-arm, python: "3.13" }
+          - { system: windows-latest, python: "3.13" }
+          - { system: macos-latest, python: "3.13" }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install tzdata
+      - run: python werkzeug/pruefen.py
+      - run: python zuhause/pruefen_zuhause.py
+
+  fenster:
+    needs: pruefen
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-latest, name: Mac-Apple }
+          - { system: macos-15-intel, name: Mac-Intel }
+          - { system: windows-latest, name: Windows }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pyinstaller==6.22.3 certifi tzdata
+      - run: python -m PyInstaller --noconfirm zuhause/app.spec
+      - name: Probelauf Mac
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict dist/TVandChill.app
+          python zuhause/probelauf.py dist/TVandChill.app/Contents/MacOS/TVandChill
+          dist/TVandChill.app/Contents/MacOS/TVandChill --beenden
+          ditto -c -k --keepParent dist/TVandChill.app "TVandChill-${{ matrix.name }}.zip"
+      - name: Probelauf Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python zuhause/probelauf.py dist/TVandChill/TVandChill.exe
+          if ($LASTEXITCODE) { Get-Content "$env:LOCALAPPDATA/TVandChill/*.txt"; exit 1 }
+          Start-Process -Wait dist/TVandChill/TVandChill.exe --beenden
+          python -c "import shutil; shutil.make_archive('TVandChill-Windows', 'zip', 'dist', 'TVandChill')"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TVandChill-${{ matrix.name }}
+          path: TVandChill-*.zip
+          if-no-files-found: error
+
+  linux:
+    needs: pruefen
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Packen
+        run: |
+          mkdir -p TVandChill
+          cp -R sender.json werkzeug seite logos zuhause TVandChill/
+          mv TVandChill/zuhause/installieren.sh TVandChill/
+          rm TVandChill/zuhause/app.spec TVandChill/zuhause/symbol.ico
+          tar czf TVandChill-Linux.tar.gz TVandChill
+      - name: Probelauf
+        run: |
+          mkdir /tmp/neu && tar xzf TVandChill-Linux.tar.gz -C /tmp/neu
+          /tmp/neu/TVandChill/installieren.sh
+          python3 zuhause/probelauf.py || { sudo journalctl -u tvandchill --no-pager | tail -40; exit 1; }
+          /tmp/neu/TVandChill/installieren.sh
+          python3 zuhause/probelauf.py
+          /tmp/neu/TVandChill/installieren.sh --entfernen
+          test ! -e /opt/tvandchill && ! systemctl is-active tvandchill
+      - uses: actions/upload-artifact@v7
+        if: matrix.system == 'ubuntu-latest'
+        with:
+          name: TVandChill-Linux
+          path: TVandChill-Linux.tar.gz
+          if-no-files-found: error
+
+  docker:
+    needs: pruefen
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sed -i 's|build: .*|build: .|' docker-compose.yml
+          docker compose up -d --build
+          python3 zuhause/probelauf.py || { docker compose logs; exit 1; }
+          docker compose restart && python3 zuhause/probelauf.py
+          docker inspect --format '{{.State.Health.Status}}' tvandchill
+          docker compose down
+
+  veroeffentlichen:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [fenster, linux, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: pakete
+          merge-multiple: true
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          grep -q "^VERSION = \"${VERSION#v}\"$" zuhause/tvandchill.py || { echo "::error::Die Versionsnummer in zuhause/tvandchill.py passt nicht zu $VERSION."; exit 1; }
+          ls -la pakete
+          gh release create "$VERSION" pakete/* --title "TV&Chill für zu Hause ${VERSION#v}" --notes-file zuhause/neu.md

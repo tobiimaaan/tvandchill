@@ -1,0 +1,14 @@
+# TV&Chill auf dem Homeserver: docker compose up -d
+# Danach im Browser öffnen: http://<adresse-des-servers>:8787
+services:
+  tvandchill:
+    build: https://github.com/tobiimaaan/tvandchill.git#main
+    image: tvandchill
+    container_name: tvandchill
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - tvandchill:/daten
+volumes:
+  tvandchill:

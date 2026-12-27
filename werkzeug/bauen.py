@@ -9,7 +9,7 @@ das beste Programm heraus und schreibt alles in den Ausgabe-Ordner:
   daten/…                kleine Dateien für die Übersichts-Seite und die Mac-App
   stand.json             wann gebaut wurde und was geklappt hat
 
-Braucht nur Python ab 3.11, keine Zusatz-Pakete.
+Braucht nur Python ab 3.9, keine Zusatz-Pakete.
 """
 from __future__ import annotations
 import argparse, gzip, json, os, re, shutil, sys, time, urllib.request
@@ -360,7 +360,7 @@ def bauen(a) -> int:
     jetzt = int(a.jetzt or start)
     heute = datetime.fromtimestamp(jetzt, BERLIN).replace(hour=0, minute=0, second=0, microsecond=0)
     von, bis = int((heute - timedelta(days=TAGE_ZURUECK)).timestamp()), int((heute + timedelta(days=TAGE_VOR)).timestamp())
-    with open(os.path.join(a.projekt, "sender.json"), encoding="utf-8") as f:
+    with open(a.sender or os.path.join(a.projekt, "sender.json"), encoding="utf-8") as f:
         sender = json.load(f)["sender"]
     basis = a.adresse.rstrip("/") + "/"
     os.makedirs(a.zwischen, exist_ok=True)
@@ -375,6 +375,9 @@ def bauen(a) -> int:
         # der letzte eigene Stand dient als Reserve, falls Quellen ausfallen
         quellen["letzter"] = ("Letzter Stand", basis + "epg.xml.gz")
         def laden(q):
+            if q == "letzter" and a.letzter:         # die Version für zu Hause hat ihren letzten Stand auf der Platte
+                try: shutil.copy(a.letzter, os.path.join(a.zwischen, "letzter.xml")); return {"ok": True}
+                except OSError as e: return {"ok": False, "fehler": str(e)[:200]}
             return hole(q, quellen[q][1], os.path.join(a.zwischen, q + ".xml"), 1 if q == "letzter" else 3)
         sofort = [q for q in quellen if q not in ERSATZ]
         with ThreadPoolExecutor(4) as ex:
@@ -447,12 +450,15 @@ def bauen(a) -> int:
     with open(os.path.join(aus, "epg.xml"), "rb") as f, open(os.path.join(aus, "epg.xml.gz"), "wb") as z, \
             gzip.GzipFile(filename="epg.xml", mode="wb", fileobj=z, compresslevel=9, mtime=jetzt) as g:
         shutil.copyfileobj(f, g)
-    if os.path.isdir(os.path.join(a.projekt, "logos")):
+    if os.path.isdir(os.path.join(a.projekt, "logos")) and not a.nur_daten:
         shutil.copytree(os.path.join(a.projekt, "logos"), os.path.join(aus, "logos"), ignore=shutil.ignore_patterns(".*", "Icon?"))
     seite = os.path.join(a.projekt, "seite")
-    for d in sorted(os.listdir(seite)) if os.path.isdir(seite) else []:
+    for d in sorted(os.listdir(seite)) if os.path.isdir(seite) and not a.nur_daten else []:
         if not d.startswith(".") and not d.startswith("Icon"):
             shutil.copy(os.path.join(seite, d), aus)
+    if os.path.exists(html := os.path.join(aus, "index.html")):      # die eigene Adresse für geteilte Links einsetzen
+        with open(html, encoding="utf-8") as f: text = f.read()
+        with open(html, "w", encoding="utf-8") as f: f.write(text.replace("__ADRESSE__", basis))
     logos = sorted({s["logo"] for s in sender if s.get("logo")})
     with open(os.path.join(aus, "logos.txt"), "w", encoding="utf-8") as f:
         f.writelines(f"{basis}logos/{l}\n" for l in logos)
@@ -469,7 +475,7 @@ def bauen(a) -> int:
     json_schreiben(os.path.join(aus, "daten", "jetzt.json"), kurz)
     echte = [p for l in programm.values() for p in l if not p.get("h")]
     stand = {
-        "stand": jetzt, "version": 1, "dauer": round(time.time() - start), "adresse": basis + "epg.xml.gz", "logos": basis + "logos.txt",
+        "stand": jetzt, "version": 1, "dauer": round(time.time() - start), **({"versteckt": 1} if a.adresse_verstecken else {"adresse": basis + "epg.xml.gz", "logos": basis + "logos.txt"}),
         "zahlen": {"sender": len(sender), "mitProgramm": sum(1 for s in sender if info[s["id"]]["n"]), "sollProgramm": len(soll), "istProgramm": len(da),
                    "mitLogo": sum(1 for s in sender if s.get("logo")), "sendungen": len(echte), "mitBeschreibung": sum(1 for p in echte if p.get("d")), "mitFolge": sum(1 for p in echte if p.get("f") or p.get("u")),
                    "bytes": os.path.getsize(os.path.join(aus, "epg.xml.gz"))},
@@ -495,14 +501,21 @@ def kurzform(p: dict) -> list:
 def dateiname(i: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", falten(i.replace("+", "-plus"))).strip("-")
 
-if __name__ == "__main__":
+def argumente() -> argparse.ArgumentParser:
     hier = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--projekt", default=hier)
     p.add_argument("--ausgabe", default=os.path.join(hier, "ausgabe"))
     p.add_argument("--zwischen", default=os.path.join(hier, "zwischen"))
-    p.add_argument("--adresse", default="https://tobiimaaan.github.io/tvandchill/")
+    p.add_argument("--adresse", default="http://localhost:8787/", help="unter dieser Adresse liegt das Ergebnis später")
+    p.add_argument("--adresse-verstecken", action="store_true", help="die Übersicht zeigt Besuchern nicht die eigene Adresse, sondern den Weg zur eigenen Kopie")
+    p.add_argument("--sender", default="", help="andere sender.json benutzen")
+    p.add_argument("--letzter", default="", help="letzter Stand als Datei statt aus dem Netz")
+    p.add_argument("--nur-daten", action="store_true", help="Logos und Übersichts-Seite nicht in die Ausgabe kopieren")
     p.add_argument("--ohne-netz", action="store_true", help="schon geladene Quellen im Zwischen-Ordner benutzen")
     p.add_argument("--jetzt", type=int, help="nur für Tests: Zeitpunkt als Unix-Zeit")
     p.add_argument("--mindest", type=float, default=0.7, help="Anteil der Sender, die Programm haben müssen")
-    sys.exit(bauen(p.parse_args()))
+    return p
+
+if __name__ == "__main__":
+    sys.exit(bauen(argumente().parse_args()))

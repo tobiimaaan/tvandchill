@@ -1,0 +1,127 @@
+# TV&Chill einrichten: Anleitung für KI-Helfer
+
+Diese Datei ist für KI-Assistenten (Claude Code, ChatGPT, Codex, Grok, Gemini und andere) und für Leute, die es genau wissen wollen.
+
+**Ziel:** Der Nutzer hat am Ende eine eigene XMLTV-Adresse mit dem Programm aller deutschen Sender, die sich jeden Tag von allein erneuert.
+
+## Regeln
+
+- Sprich Deutsch, in kurzen, einfachen Sätzen. Ein Schritt nach dem anderen.
+- Frag zuerst, welcher Weg passt. **GitHub**, wenn der Link im Internet liegen soll oder mehrere Haushalte ihn brauchen. **Zu Hause**, wenn alles im eigenen Netz bleiben soll.
+- Frag, bevor du etwas installierst oder etwas öffentlich machst. Eine Kopie bei GitHub ist öffentlich: Jeder kann sie sehen, auch die Senderliste.
+- Passwörter, Codes und Anmeldungen macht der Nutzer selbst.
+- Es geht nur um Programmdaten und Logos. Zugänge und Senderlisten mit Streams gehören nie in dieses Projekt.
+- Gib nicht die Adresse einer fremden Kopie weiter. Jeder bekommt seine eigene.
+- Sag erst „fertig“, wenn die Prüfung am Ende des Weges geklappt hat.
+
+## Weg 1: Eigene Kopie bei GitHub
+
+Voraussetzung: ein GitHub-Konto. Für die Befehle das Programm `gh`, angemeldet mit `gh auth login` (macht der Nutzer).
+
+```bash
+ICH=$(gh api user --jq .login)
+gh repo create tvandchill --template tobiimaaan/tvandchill --public
+gh api -X POST "repos/$ICH/tvandchill/pages" -f build_type=workflow
+gh workflow run programm.yml -R "$ICH/tvandchill"
+```
+
+Nach dem Anlegen braucht GitHub ein paar Sekunden, bis die Dateien da sind. Kommt beim dritten oder vierten Befehl ein Fehler, kurz warten und wiederholen. Ein erster Lauf mit rotem Kreuz ist normal, da war „Pages“ noch aus.
+
+Ohne `gh`, nur mit Klicks: Schritte 1 bis 6 in der [README](README.md#weg-1-bei-github).
+
+Bitte „Use this template“ nehmen und nicht „Fork“. In einem Fork schaltet GitHub den täglichen Zeitplan ab.
+
+**Prüfen:**
+
+```bash
+gh run list -R "$ICH/tvandchill" --limit 3
+curl -fsSL "https://$ICH.github.io/tvandchill/epg.xml.gz" | gzip -dc | grep -c "<programme "
+```
+
+Es sollten mehrere zehntausend Einträge sein. Adresse für den Fernseher: `https://<name>.github.io/tvandchill/epg.xml.gz`. Übersicht zum Anschauen: dieselbe Adresse ohne `epg.xml.gz`.
+
+Der Lauf startet danach täglich von allein (`.github/workflows/programm.yml`). Schlägt einer fehl, bleibt der letzte gute Stand online.
+
+Soll die Übersicht Besuchern die eigene Adresse nicht zeigen: `gh variable set ADRESSE_VERSTECKEN --body 1 -R "$ICH/tvandchill"`. Wer die Adresse kennt, kann sie trotzdem öffnen.
+
+## Weg 2: Zu Hause auf Mac, Windows oder Linux
+
+**Fertige App** (Mac und Windows): von der [Release-Seite](https://github.com/tobiimaaan/tvandchill/releases/latest), Ablauf in der [README](README.md#weg-2-am-computer). Die Apps sind nicht von Apple oder Microsoft unterschrieben. Die Warnung beim ersten Start bestätigt der Nutzer selbst.
+
+**Aus dem Quelltext** (alle Systeme, Python ab 3.9, keine Zusatz-Pakete, unter Windows zusätzlich `pip install tzdata`):
+
+```bash
+git clone https://github.com/tobiimaaan/tvandchill.git
+python3 tvandchill/zuhause/tvandchill.py
+```
+
+Das startet den Dienst im Hintergrund und öffnet `http://localhost:8787/`.
+
+| Befehl | Wirkung |
+| --- | --- |
+| `tvandchill.py` | im Hintergrund starten und Übersicht öffnen |
+| `tvandchill.py --lage` | Adresse, letzter Stand, letzter Fehler |
+| `tvandchill.py --beenden` | beenden |
+| `tvandchill.py --dienst` | im Vordergrund laufen (für systemd, Docker, launchd) |
+
+Mitstarten beim Einschalten: Haken in der Übersicht, am selben Computer unter `http://localhost:8787/`.
+
+## Weg 3: Raspberry Pi, Linux-Server, Docker
+
+**systemd** (Raspberry Pi OS, Debian, Ubuntu, Fedora und andere):
+
+```bash
+curl -fsSL https://github.com/tobiimaaan/tvandchill/releases/latest/download/TVandChill-Linux.tar.gz | tar xz
+TVandChill/installieren.sh
+```
+
+Das Skript fragt mit `sudo` nach dem Passwort. Programm: `/opt/tvandchill`, Daten: `/var/lib/tvandchill`, Dienst: `tvandchill.service`. Protokoll: `journalctl -u tvandchill`. Ist eine Firewall an, Anschluss 8787 (TCP) im Heimnetz freigeben.
+
+**Docker:** [docker-compose.yml](docker-compose.yml) nehmen, `docker compose up -d`. Daten liegen im Volume `tvandchill`. Neue Version: `docker compose build --pull --no-cache && docker compose up -d`.
+
+**Prüfen (Weg 2 und 3):** Der erste Lauf dauert ein bis fünf Minuten. Vorher antwortet die Adresse mit 503.
+
+```bash
+curl -s http://localhost:8787/lokal.json
+curl -fsS http://localhost:8787/epg.xml.gz | gzip -dc | grep -c "<programme "
+```
+
+In `lokal.json` steht unter `adresse` die Adresse im Heimnetz und unter `fehler`, was zuletzt schiefging. Prüf auch von einem zweiten Gerät im selben Netz. Empfiehl eine feste IP-Adresse im Router. **Keine Portfreigabe ins Internet einrichten.** Wer den Link unterwegs oder in anderen Haushalten braucht, nimmt Weg 1.
+
+| Umgebungsvariable | Wirkung |
+| --- | --- |
+| `TVCHILL_PORT` | anderer Anschluss statt 8787 |
+| `TVCHILL_DATEN` | anderer Daten-Ordner |
+| `TVCHILL_ADRESSE` | feste Adresse, zum Beispiel hinter einem Reverse Proxy: `https://tv.example.org/` |
+
+Daten-Ordner ohne eigene Angabe: Mac `~/Library/Application Support/TVandChill`, Windows `%LOCALAPPDATA%\TVandChill`, Linux `~/.local/share/tvandchill`. Dort liegen auch `protokoll.txt` und `letzter-bau.txt`.
+
+## Eigene Senderliste
+
+Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der sie erscheinen. Bei GitHub die Datei in der eigenen Kopie ändern, dann baut GitHub von allein neu. Zu Hause eine eigene `sender.json` in den Daten-Ordner legen, eigene Bilder dort in `logos/`.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `id` | Kennung in der XMLTV-Datei, zum Beispiel `ZDF.de`. Muss einmalig sein |
+| `name` | Name des Senders, so wie er in der Fernseher-App heißt |
+| `alias` | weitere Schreibweisen, damit die Fernseher-App den Sender erkennt |
+| `gruppe` | Bereich in der Übersicht |
+| `art` | `programm` oder `haupt`: hat echtes Programm. Die übrigen Arten zeigen einen Hinweis |
+| `logo` | Dateiname in `logos/` |
+| `quellen` | Liste aus `[Quelle, Kennung]`, die beste zuerst. Ein dritter Wert verschiebt um Stunden |
+| `infos` | Quellen, aus denen nur Beschreibungen und Folgen ergänzt werden |
+
+- **Sender weglassen:** den ganzen Eintrag löschen.
+- **Anderer Name in der Fernseher-App:** `name` lassen und die Schreibweise unter `alias` ergänzen.
+- **Neuer Sender:** Kennung in einer der Quellen aus `QUELLEN` in `werkzeug/bauen.py` suchen (dort `<channel id="…">`), nicht raten. Logo als PNG dazulegen.
+
+Danach prüfen:
+
+```bash
+python3 werkzeug/pruefen.py
+python3 werkzeug/bauen.py && python3 werkzeug/pruefen.py --datei ausgabe/epg.xml.gz
+```
+
+## Am Fernseher eintragen
+
+In der Fernseher-App unter „EPG“, „XMLTV“ oder „Programmführer“ die Adresse eintragen, die auf `epg.xml.gz` endet. Kann die App keine gepackten Dateien, dieselbe Adresse mit `epg.xml` nehmen. Zeigt die App noch altes Programm, dort „Programmführer aktualisieren“ wählen oder die App neu starten.

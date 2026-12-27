@@ -12,8 +12,8 @@
 <meta property="og:locale" content="de_DE">
 <meta property="og:title" content="TV&amp;Chill">
 <meta property="og:description" content="Das deutsche Fernsehprogramm mit Logos, Beschreibung, Staffel und Folge. Jeden Tag frisch.">
-<meta property="og:url" content="https://tobiimaaan.github.io/tvandchill/">
-<meta property="og:image" content="https://tobiimaaan.github.io/tvandchill/vorschau.png">
+<meta property="og:url" content="__ADRESSE__">
+<meta property="og:image" content="__ADRESSE__vorschau.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="Logo von TV&amp;Chill: ein Sofa aus bunten Kästchen">
@@ -60,6 +60,10 @@ h1 img{display:block;height:48px;width:auto}
 .adresse code{font:600 17px/1.35 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .adresse .knopf{background:#fff;color:#00405f;border-color:#fff;grid-row:1/3;grid-column:2;padding:11px 18px}
 .adresse .knopf:hover{background:#e3f3fb}
+.adresse p{margin:0;max-width:62ch}a.knopf{text-decoration:none;display:block;text-align:center}
+.adresse[hidden]{display:none}
+#zuhause{margin:10px var(--rand) 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap}
+#zuhause[hidden],#zuhause [hidden]{display:none}#zuhause p{margin:0;flex:1 1 320px;color:var(--soft)}#zuhause label{display:flex;gap:8px;align-items:center;cursor:pointer}#zuhause input{width:18px;height:18px;accent-color:var(--blue)}
 details.hilfe{margin:10px var(--rand) 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 details.hilfe summary{padding:12px 16px;font-weight:600;cursor:pointer;list-style-position:inside}
 details.hilfe>div{padding:2px 20px 16px;max-width:68ch}
@@ -156,12 +160,22 @@ main{padding:0 var(--rand) 60px}
 
 <div id="meldung" role="alert" hidden><p></p><button class="knopf"></button></div>
 
-<section class="adresse" aria-label="Deine Adresse für den Fernseher">
+<section class="adresse" id="eigene" aria-label="Eigene Adresse" hidden>
+  <h2>Hol dir deine eigene Adresse</h2>
+  <p>TV&amp;Chill kannst du dir kostenlos selbst einrichten. Bei GitHub oder bei dir zu Hause. Danach hast du deinen eigenen Link für den Fernseher.</p>
+  <a class="knopf" href="https://github.com/tobiimaaan/tvandchill#readme">So geht es</a>
+</section>
+<section class="adresse" id="meine" aria-label="Deine Adresse für den Fernseher">
   <h2>Deine Adresse für den Fernseher</h2>
   <code id="adresse">…</code>
   <button class="knopf" id="kopieren">Adresse kopieren</button>
 </section>
 
+<section id="zuhause" aria-label="TV&amp;Chill auf diesem Computer" hidden>
+  <p id="zuhausetext"></p>
+  <label id="autostartzeile"><input type="checkbox" id="autostart"> Beim Einschalten des Computers mitstarten</label>
+  <button class="knopf" id="beenden">TV&amp;Chill beenden</button>
+</section>
 <details class="hilfe">
   <summary>So trägst du die Adresse ein</summary>
   <div>
@@ -204,6 +218,7 @@ main{padding:0 var(--rand) 60px}
 'use strict';
 const $ = s => document.querySelector(s);
 const app = window.webkit?.messageHandlers?.app;
+const LOKAL = '__LOKAL__' === '1';   // die Version für zu Hause setzt hier eine 1 ein
 const BASIS = window.TVCHILL_BASIS || new URL('./', location.href).href;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const falten = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[’‘´`]/g, "'");
@@ -230,9 +245,37 @@ async function hole(pfad) {
   return {daten: await r.json(), alt: false};
 }
 
+/* ---------- Version für zu Hause: Knöpfe und Lage des Dienstes auf diesem Computer ---------- */
+let dienst = null, erstesMal;
+async function lokal(befehl) {
+  const r = await fetch(BASIS + (befehl ? 'lokal/' + befehl : 'lokal.json'), {cache: 'no-store', method: befehl ? 'POST' : 'GET', headers: befehl ? {'X-TVChill': '1'} : {}});
+  const x = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(x.fehler || 'Das hat nicht geklappt.');
+  return x;
+}
+async function zeigeDienst() {
+  dienst = await lokal();
+  $('#zuhause').hidden = false; $('#anstossen').hidden = false;
+  $('#adresse').textContent = dienst.adresse ? dienst.adresse + 'epg.xml.gz' : 'Öffne diese Seite mit der Adresse deines Servers';
+  $('#logoadresse').textContent = dienst.adresse ? dienst.adresse + 'logos.txt' : '…';
+  $('#kopieren').hidden = !dienst.adresse;
+  $('#zuhausetext').textContent = !dienst.adresse && !dienst.docker ? 'Dieser Computer ist gerade nicht im Heimnetz. Sobald er verbunden ist, steht oben deine Adresse.'
+    : !dienst.adresse ? 'Statt „localhost“ gehört oben in die Adresszeile die Adresse deines Servers, zum Beispiel 192.168.178.20. Dann siehst du hier die richtige Adresse für den Fernseher.'
+    : 'Die Adresse gilt bei dir zu Hause im selben Netz. Das Gerät mit TV&Chill muss an sein, wenn sich der Fernseher das Programm holt.';
+  $('#autostartzeile').hidden = dienst.autostart === null; $('#autostart').checked = !!dienst.autostart;
+  $('#beenden').hidden = !dienst.hier || dienst.autostart === null;
+}
+function warteAufErstesMal() {   // beim allerersten Start gibt es noch kein Programm
+  lage('alt', dienst.fehler ? 'Noch kein Programm da' : 'Dein Programm wird zum ersten Mal geholt …');
+  $('#liste').innerHTML = '<p id="nichts">' + (dienst.fehler ? 'Noch kein Programm da.' : 'Gleich geht es los. Das dauert ein paar Minuten, die Seite füllt sich dann von allein.') + '</p>';
+  if (dienst.fehler && !dienst.laeuft) meldung(dienst.fehler + ' Ich versuche es bald von allein nochmal.', 'Jetzt nochmal versuchen', async () => { meldung('Ich hole das Programm …'); await lokal('erneuern').catch(() => {}); }, true); else meldung('');
+  clearTimeout(erstesMal); erstesMal = setTimeout(laden, 5000);
+}
+
 async function laden() {
   $('#neu').disabled = true;
   try {
+    if (LOKAL) { await zeigeDienst(); if (!dienst.stand) return warteAufErstesMal(); }
     const s = await hole('stand.json');
     const k = await hole('daten/jetzt.json');
     stand = s.daten; kurz = k.daten;
@@ -243,7 +286,7 @@ async function laden() {
       lage('schlecht', 'Programm nicht erreichbar');
       $('#liste').innerHTML = '<p id="nichts">Gerade kommt kein Programm an.</p>';
     }
-    meldung('Ich erreiche deine Adresse gerade nicht. Prüf kurz, ob dein Internet geht, und versuch es dann nochmal.', 'Nochmal versuchen', laden, true);
+    meldung(LOKAL ? 'TV&Chill antwortet nicht. Vielleicht ist es beendet. Starte es an deinem Computer nochmal, dann klick hier.' : 'Ich erreiche deine Adresse gerade nicht. Prüf kurz, ob dein Internet geht, und versuch es dann nochmal.', 'Nochmal versuchen', laden, true);
   } finally { $('#neu').disabled = false; }
 }
 
@@ -257,13 +300,16 @@ function zeigeLage(ausSpeicher) {
   const alter = (jetzt() - stand.stand) / 3600, z = stand.zahlen;
   const wann = tagKey(stand.stand) === tagIn(0) ? 'heute' : tagKey(stand.stand) === tagIn(-1) ? 'gestern' : 'am ' + fTag.format(stand.stand * 1000);
   lage(alter < 30 ? 'gut' : alter < 54 ? 'alt' : 'schlecht', `Erneuert ${wann} um ${uhr(stand.stand)} Uhr. ${z.mitProgramm} Sender mit Programm.`);
-  $('#adresse').textContent = stand.adresse; $('#logoadresse').textContent = stand.logos;
+  if (!app && !LOKAL) {   // die Mac-App und die Version für zu Hause kennen ihre Adresse selbst
+    $('#eigene').hidden = !stand.versteckt; $('#meine').hidden = $('.hilfe').hidden = !!stand.versteckt;
+    if (stand.adresse) { $('#adresse').textContent = stand.adresse; $('#logoadresse').textContent = stand.logos; }
+  }
   const kaputt = stand.quellen.filter(q => (!q.ok || q.halb) && !q.ruht);
-  const stossen = app ? () => anstossen() : null;
-  $('#anstossen').hidden = !app;
+  const kannStarten = app || LOKAL, stossen = kannStarten ? () => anstossen() : null;
+  $('#anstossen').hidden = !kannStarten;
   if (ausSpeicher) meldung('Ich erreiche deine Adresse gerade nicht. Du siehst den letzten gespeicherten Stand.', 'Nochmal versuchen', laden);
   else if (wartetAuf && stand.stand <= wartetAuf) meldung(LAEUFT);
-  else if (alter >= 30) meldung('Das tägliche Update hat zuletzt nicht geklappt. Bei einzelnen Sendern kann das Programm schon fehlen.', app ? 'Update jetzt starten' : '', stossen, alter >= 54);
+  else if (alter >= 30) meldung('Das tägliche Update hat zuletzt nicht geklappt. Bei einzelnen Sendern kann das Programm schon fehlen.' + (dienst?.fehler ? ' ' + dienst.fehler : ''), kannStarten ? 'Update jetzt starten' : '', stossen, alter >= 54);
   else if (kaputt.length > 2) meldung(`${kaputt.length} von ${stand.quellen.length} Programm-Quellen haben heute nicht geantwortet. Einzelne Sender können Lücken haben. Morgen versucht es TV&Chill wieder.`);
   else meldung('');
 }
@@ -359,11 +405,13 @@ function vorlesen(text) {
 async function anstossen() {
   const b = $('#anstossen'); if (b.disabled) return; b.disabled = true; meldung('Das Update wird gestartet …');
   try {
-    await rufeApp('anstossen'); wartetAuf = stand?.stand || jetzt() - 300;
+    if (LOKAL) await lokal('erneuern'); else await rufeApp('anstossen');
+    wartetAuf = stand?.stand || jetzt() - 300;
     meldung(LAEUFT);
     const start = Date.now();
     while (wartetAuf && Date.now() - start < 12 * 60e3) {
-      await new Promise(r => setTimeout(r, 20000));
+      await new Promise(r => setTimeout(r, LOKAL ? 4000 : 20000));
+      if (LOKAL) { try { dienst = await lokal(); } catch {} if (!dienst.laeuft && dienst.fehler) { wartetAuf = 0; throw new Error(dienst.fehler); } }
       try { const s = await hole('stand.json'); if (!s.alt && s.daten.stand > wartetAuf) { await laden(); break; } } catch {}
     }
     if (wartetAuf) { wartetAuf = 0; meldung('Das Update ist noch nicht fertig. Schau später nochmal nach oder starte es neu.', 'Nochmal starten', anstossen); }
@@ -375,9 +423,17 @@ $('#tage').addEventListener('click', e => { const b = e.target.closest('button')
 $('#plan').addEventListener('click', e => { const b = e.target.closest('.vorlesen'); if (b) { const p = blattDaten[b.dataset.i]; vorlesen([`${uhr(p.s)} Uhr`, p.t, p.f, p.o, p.d].filter(Boolean).join('. ')); } });
 $('#hilfelesen').onclick = e => vorlesen(e.target.parentNode.innerText.replace(/https?:\S+/g, '').replace('Anleitung vorlesen', ''));
 $('#zu').onclick = $('#schleier').onclick = schliesse;
-// Die Adresse steht fest, auch wenn das Programm gerade nicht lädt
-$('#adresse').textContent = BASIS + 'epg.xml.gz'; $('#logoadresse').textContent = BASIS + 'logos.txt';
-$('#kopieren').onclick = () => kopiere($('#adresse').textContent);
+// In der App steht die Adresse fest, auch wenn das Programm gerade nicht lädt
+if (app) $('#adresse').textContent = BASIS + 'epg.xml.gz', $('#logoadresse').textContent = BASIS + 'logos.txt';
+$('#kopieren').onclick = () => { const a = $('#adresse').textContent; if (a !== '…') kopiere(a); };
+$('#autostart').onchange = async e => {
+  try { const x = await lokal(e.target.checked ? 'autostart-an' : 'autostart-aus'); e.target.checked = x.autostart; ruf(x.autostart ? 'TV&Chill startet jetzt immer mit.' : 'TV&Chill startet nicht mehr von allein.'); }
+  catch (f) { e.target.checked = !e.target.checked; meldung(f.message, '', null, true); }
+};
+$('#beenden').onclick = async () => {
+  try { await lokal('beenden'); clearTimeout(erstesMal); lage('schlecht', 'TV&Chill ist beendet'); meldung('TV&Chill ist beendet. Der Fernseher bekommt erst wieder ein neues Programm, wenn du es wieder startest.'); }
+  catch (f) { meldung(f.message, '', null, true); }
+};
 $('#neu').onclick = laden; $('#anstossen').onclick = anstossen;
 let tipp; $('#suche').addEventListener('input', () => { clearTimeout(tipp); tipp = setTimeout(() => stand && baueListe(), 120); });
 $('#gruppe').onchange = () => { baueListe(); scrollTo({top: Math.min(scrollY, $('.leiste').offsetTop)}); };

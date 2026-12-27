@@ -6,46 +6,144 @@
 </h1>
 
 Eine digitale TV-Zeitung (EPG) für alle deutschen Sender. Mit Logos, Beschreibung, Staffel und Folge.
-Es erneuert sich jeden Tag von allein.
+Sie erneuert sich jeden Tag von allein.
 
-**Adresse für den Fernseher (XMLTV):**
+![So sieht TV&Chill aus](marke/uebersicht.png)
 
-```
-https://tobiimaaan.github.io/tvandchill/epg.xml.gz
-```
+**Hier gibt es keinen fertigen Link. Du richtest dir deine eigene TV-Zeitung ein und bekommst deine eigene Adresse für den Fernseher.** Das kostet nichts und dauert ein paar Minuten.
 
-**Übersicht zum Anschauen:** https://tobiimaaan.github.io/tvandchill/
+## Welcher Weg passt zu dir?
 
-**Nur die Logos:** https://tobiimaaan.github.io/tvandchill/logos.txt
+| | [1. Bei GitHub](#weg-1-bei-github) | [2. Am Computer](#weg-2-am-computer) | [3. Raspberry Pi oder Homeserver](#weg-3-raspberry-pi-oder-homeserver) |
+| --- | --- | --- | --- |
+| Läuft auf | GitHub, im Internet | Mac, Windows, Linux | Raspberry Pi, Linux, Docker |
+| Muss zu Hause etwas an sein? | Nein | Ja, der Computer | Ja, das kleine Gerät |
+| Klappt in mehreren Haushalten? | Ja | Nein, nur in deinem Heimnetz | Nein, nur in deinem Heimnetz |
+| Deine Adresse | `https://deinname.github.io/tvandchill/epg.xml.gz` | `http://192.168.…:8787/epg.xml.gz` | `http://192.168.…:8787/epg.xml.gz` |
 
-## Was drin ist
+Du willst es nicht selbst machen? Dann lass dir von einer KI helfen: [Fertige Texte zum Einfügen](#mit-einer-ki-einrichten).
 
-| Datei | Wofür |
+## Weg 1: Bei GitHub
+
+1. Melde dich bei [GitHub](https://github.com) an. Ein Konto kostet nichts.
+2. Öffne [diese Seite](https://github.com/new?template_name=tvandchill&template_owner=tobiimaaan). Damit machst du dir deine eigene Kopie.
+3. Schreib als Namen `tvandchill` hinein. Lass „Public“ ausgewählt. Klick auf „Create repository“.
+4. Geh in deiner Kopie auf „Settings“, dann links auf „Pages“. Wähl bei „Source“ den Punkt „GitHub Actions“.
+5. Geh oben auf „Actions“, links auf „Programm bauen“, dann rechts auf „Run workflow“ und nochmal auf den grünen Knopf.
+6. Nach etwa zwei Minuten kommt ein grüner Haken. Klick den Lauf an. Unten steht deine Adresse.
+
+Ab jetzt holt GitHub jeden Tag von allein das neue Programm.
+
+> Steht dort schon ein Lauf mit rotem Kreuz? Das ist normal. Da war Schritt 4 noch nicht gemacht.
+
+## Weg 2: Am Computer
+
+| Dein Computer | Herunterladen |
 | --- | --- |
-| `sender.json` | Alle Sender mit Namen, Logo und den passenden Programm-Quellen |
-| `logos/` | Ein Bild je Sender |
-| `werkzeug/bauen.py` | Holt die Quellen, sucht das beste Programm heraus, schreibt die fertige Datei |
-| `werkzeug/einzelheiten.py` | Trägt Staffel, Folge, Beschreibung und Mitwirkende zusammen |
-| `werkzeug/pruefen.py` | Prüfungen. Schlägt eine fehl, bleibt der letzte gute Stand online |
-| `seite/` | Die Übersicht |
-| `marke/` | Das Logo von TV&Chill |
-| `App/` | Kleine Mac-App um die Übersicht (`App/bauen.sh`) |
-| `.github/workflows/programm.yml` | Der tägliche Ablauf |
+| Mac mit Apple-Chip (M1 und neuer) | [TVandChill-Mac-Apple.zip](https://github.com/tobiimaaan/tvandchill/releases/latest/download/TVandChill-Mac-Apple.zip) |
+| Mac mit Intel-Chip | [TVandChill-Mac-Intel.zip](https://github.com/tobiimaaan/tvandchill/releases/latest/download/TVandChill-Mac-Intel.zip) |
+| Windows 10 und 11 | [TVandChill-Windows.zip](https://github.com/tobiimaaan/tvandchill/releases/latest/download/TVandChill-Windows.zip) |
+| Linux | siehe [Weg 3](#weg-3-raspberry-pi-oder-homeserver) |
+
+**Mac:** Doppelklick auf die Datei, dann „TVandChill“ in den Ordner „Programme“ ziehen und starten.
+Beim ersten Mal sagt der Mac, dass er die App nicht prüfen konnte. Klick auf „Fertig“. Öffne die Systemeinstellungen, dann „Datenschutz & Sicherheit“. Ganz unten steht „Dennoch öffnen“.
+
+**Windows:** Rechtsklick auf die Datei, „Alle extrahieren“. Schieb den Ordner dorthin, wo er bleiben soll. Darin „TVandChill“ doppelt anklicken.
+Beim ersten Mal kommt ein blaues Fenster. Klick auf „Weitere Informationen“, dann „Trotzdem ausführen“. Fragt die Firewall, erlaub „Private Netzwerke“. Sonst kommt der Fernseher nicht dran.
+
+Die Meldungen kommen, weil ich keine bezahlte Unterschrift von Apple und Microsoft habe. Der ganze Quelltext liegt hier offen.
+
+Danach geht im Browser deine Übersicht auf. Oben steht deine Adresse. Mach den Haken bei „Beim Einschalten des Computers mitstarten“ an, dann musst du an nichts mehr denken.
+
+> Gib dem Computer in deinem Router eine feste Adresse. Bei der FRITZ!Box heißt das „Diesem Netzwerkgerät immer die gleiche IPv4-Adresse zuweisen“. Sonst ändert sich deine Adresse irgendwann.
+
+## Weg 3: Raspberry Pi oder Homeserver
+
+**Raspberry Pi, Linux-Computer, Mini-Server:**
+
+```bash
+curl -fsSL https://github.com/tobiimaaan/tvandchill/releases/latest/download/TVandChill-Linux.tar.gz | tar xz && TVandChill/installieren.sh
+```
+
+Am Ende steht deine Adresse da. TV&Chill startet ab jetzt bei jedem Einschalten mit. Eine neue Version holst du mit demselben Befehl. Wieder entfernen: `TVandChill/installieren.sh --entfernen`
+
+**Docker (Synology, Unraid, Portainer und andere):** Nimm die Datei [docker-compose.yml](docker-compose.yml) und starte sie:
+
+```bash
+docker compose up -d
+```
+
+Öffne dann `http://<adresse-des-servers>:8787` im Browser. Dort steht deine Adresse für den Fernseher.
+
+Beides braucht nur Python ab 3.9 oder Docker, etwa 170 MB Arbeitsspeicher und 500 MB freien Platz.
+
+## Mit einer KI einrichten
+
+**Die KI darf an deinem Computer arbeiten** (Claude Code, Codex, Gemini CLI, Grok und andere). Füg diesen Text ein:
+
+```text
+Richte mir TV&Chill ein. Das ist eine digitale TV-Zeitung (EPG) für alle deutschen Sender: https://github.com/tobiimaaan/tvandchill
+Lies dort zuerst die Datei EINRICHTEN.md und halte dich daran.
+Frag mich als Erstes, ob ich sie bei GitHub haben möchte (eigener Link im Internet) oder bei mir zu Hause (Mac, Windows, Linux, Raspberry Pi oder Homeserver).
+Mach dann alles, was du selbst machen kannst. Frag mich, bevor du etwas installierst oder öffentlich ins Internet stellst. Passwörter gebe ich immer selbst ein.
+Prüf am Ende, ob meine Adresse wirklich ein Programm liefert, und zeig sie mir.
+Erklär mir alles auf Deutsch und in einfachen Worten.
+```
+
+**Die KI kann nur schreiben** (ChatGPT, Grok, Gemini oder Claude im Browser und am Handy). Füg diesen Text ein:
+
+```text
+Hilf mir, TV&Chill einzurichten. Das ist eine digitale TV-Zeitung (EPG) für alle deutschen Sender: https://github.com/tobiimaaan/tvandchill
+Lies zuerst die README und die Datei EINRICHTEN.md dort. Wenn du keine Internetseiten öffnen kannst, sag mir das, dann füge ich dir den Text ein. Rate nicht.
+Frag mich als Erstes, ob ich sie bei GitHub haben möchte (eigener Link im Internet) oder bei mir zu Hause (Mac, Windows, Linux, Raspberry Pi oder Homeserver).
+Sag mir dann immer nur einen Schritt und warte, bis ich „fertig“ schreibe. Sag genau, worauf ich klicken muss.
+Frag mich nie nach Passwörtern. Am Ende prüfen wir zusammen, ob meine Adresse funktioniert.
+Schreib auf Deutsch und in einfachen Worten.
+```
+
+**Du willst nur bestimmte Sender?** Häng das noch an:
+
+```text
+Ich möchte nicht alle Sender, sondern nur meine. Hier ist meine Liste: …
+Pass die Datei sender.json so an, wie es in EINRICHTEN.md unter „Eigene Senderliste“ steht, und prüf sie danach.
+```
+
+## Am Fernseher eintragen
+
+Such in deiner Fernseher-App in den Einstellungen nach „EPG“, „XMLTV“ oder „Programmführer“. Trag dort deine Adresse ein. Sie endet auf `epg.xml.gz`.
+
+Gibt es dort einen Punkt für Senderlogos, stell ihn auf „aus dem Programmführer“. Dann kommen auch die Logos von hier.
+
+## Wenn etwas klemmt
+
+| Das siehst du | Das hilft |
+| --- | --- |
+| GitHub: rotes Kreuz, „Noch ein Schalter fehlt“ | Schritt 4 von Weg 1 nachholen, dann „Run workflow“ |
+| GitHub: „404“ bei deiner Adresse | Zwei Minuten warten. Dann prüfen, ob die Kopie „Public“ ist und `tvandchill` heißt |
+| Zu Hause: der Fernseher findet die Adresse nicht | Ist der Computer an? Sind beide im selben WLAN, nicht im Gäste-WLAN? Firewall für „Private Netzwerke“ erlaubt? |
+| Zu Hause: die Seite sagt, dass kein Programm ankam | Internet prüfen, dann „Update jetzt starten“. Sonst versucht es TV&Chill von allein wieder |
+| Ein Sender zeigt nur einen kurzen Hinweis | Für manche Kanäle gibt es nirgends ein Programm |
 
 ## Gut zu wissen
 
 - Hier gibt es nur Programmdaten und Logos. Keine Sender, keine Streams, keine Zugänge.
 - Das Programm kommt aus frei zugänglichen Quellen: free-epg.de, epgshare01.online und i.mjh.nz. Die Logos kommen zum großen Teil aus [tv-logo/tv-logos](https://github.com/tv-logo/tv-logos).
 - Namen und Logos gehören den jeweiligen Sendern und Anbietern. Dieses Projekt ist privat und gehört zu keinem von ihnen.
-- Für manche Kanäle gibt es nirgends ein Programm. Dort steht ein kurzer Hinweis.
+- Du darfst TV&Chill kopieren und für dich anpassen.
 
-## Selbst bauen
+<details>
+<summary>Was in den Ordnern steckt</summary>
 
-```
-python3 werkzeug/bauen.py
-python3 werkzeug/pruefen.py
-```
+| Datei | Wofür |
+| --- | --- |
+| `EINRICHTEN.md` | Genaue Anleitung für KI-Helfer und alle, die es technisch mögen |
+| `sender.json`, `logos/` | Alle Sender mit Namen, Logo und den passenden Programm-Quellen |
+| `werkzeug/bauen.py` | Holt die Quellen, sucht das beste Programm heraus, schreibt die fertige Datei |
+| `werkzeug/einzelheiten.py` | Trägt Staffel, Folge, Beschreibung und Mitwirkende zusammen |
+| `werkzeug/pruefen.py` | Prüfungen. Schlägt eine fehl, bleibt der letzte gute Stand online |
+| `zuhause/` | Die Version für zu Hause, dazu `Dockerfile` und `docker-compose.yml` |
+| `seite/`, `marke/` | Die Übersicht und das Logo von TV&Chill |
+| `App/` | Kleine Mac-App um deine Übersicht bei GitHub (`App/bauen.sh`) |
+| `.github/workflows/` | Der tägliche Ablauf und das Bauen der Apps |
 
-Braucht nur Python ab 3.11.
-
-Für eine eigene Kopie auf GitHub: erst unter „Settings“, „Pages“ die Quelle „GitHub Actions“ wählen, dann hochladen.
+</details>

@@ -26,8 +26,20 @@ jobs:
     timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.seite.outputs.page_url }}
+      url: ${{ !vars.ADRESSE_VERSTECKEN && steps.seite.outputs.page_url || '' }}
     steps:
+      # In einer frischen Kopie ist „Pages“ noch aus. Dann gleich sagen, was fehlt, statt am Ende mit einer unklaren Meldung zu scheitern.
+      - name: Ist die Seite eingeschaltet?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          antwort=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>&1 || true)
+          case "$antwort" in *404*|legacy)
+            text="Geh auf Settings, dann Pages, und wähle bei Source den Punkt GitHub Actions. Starte danach unter Actions den Punkt Programm bauen mit Run workflow."
+            echo "::error title=Noch ein Schalter fehlt::$text"
+            printf '## Noch ein Schalter fehlt\n\n%s\n\nWichtig: Die Kopie muss „Public“ sein.\n' "$text" >> "$GITHUB_STEP_SUMMARY"
+            exit 1;;
+          esac
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -35,7 +47,9 @@ jobs:
       - name: Prüfungen
         run: python3 werkzeug/pruefen.py
       - name: Programm holen und bauen
-        run: python3 werkzeug/bauen.py --ausgabe ausgabe --zwischen zwischen --adresse "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+        env:
+          VERSTECKEN: ${{ vars.ADRESSE_VERSTECKEN && '--adresse-verstecken' || '' }}
+        run: python3 werkzeug/bauen.py --ausgabe ausgabe --zwischen zwischen --adresse "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" ${VERSTECKEN:+"$VERSTECKEN"}
       - name: Fertige Datei prüfen
         run: python3 werkzeug/pruefen.py --datei ausgabe/epg.xml.gz
       - uses: actions/upload-pages-artifact@v5
@@ -43,6 +57,16 @@ jobs:
           path: ausgabe
       - id: seite
         uses: actions/deploy-pages@v5
+      - name: Adresse zeigen
+        if: ${{ !vars.ADRESSE_VERSTECKEN }}
+        env:
+          SEITE: ${{ steps.seite.outputs.page_url }}
+        run: |
+          {
+            echo "## Fertig. Das ist deine Adresse für den Fernseher"
+            echo; echo "**${SEITE}epg.xml.gz**"; echo
+            echo "Übersicht zum Anschauen: $SEITE"
+          } >> "$GITHUB_STEP_SUMMARY"
       # GitHub schaltet Zeitpläne ab, wenn sich 60 Tage nichts am Projekt ändert.
       # Darum kommt etwa einmal im Monat der aktuelle Stand in den Verlauf.
       # Läuft auch, wenn vorher etwas schiefging: sonst schläft der Zeitplan nach einer langen Störung ein.

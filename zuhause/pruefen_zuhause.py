@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Prüfungen für die Version zu Hause. Alles spielt sich in einem eigenen, leeren Ordner auf diesem Computer ab."""
+from __future__ import annotations
+import gzip, http.client, json, os, shutil, sys, tempfile, threading, time, unittest, zlib
+ORDNER = tempfile.mkdtemp(prefix="tvchill-pruefung-")
+os.environ.update(TVCHILL_DATEN=ORDNER, TVCHILL_NUR_HIER="1", TVCHILL_OHNE_FENSTER="1")
+for k in ("TVCHILL_ADRESSE", "TVCHILL_PORT", "TVCHILL_DOCKER"): os.environ.pop(k, None)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tvandchill as t
+
+def stand(nummer: int, text: str = "Film") -> str:
+    o = os.path.join(ORDNER, "stand", str(nummer)); os.makedirs(os.path.join(o, "daten", "sender"))
+    xml = f'<?xml version="1.0"?>\n<tv><channel id="A"><icon src="{t.PLATZ}logos/a.png"/></channel>\n' + f'<programme channel="A"><title>{text} ü</title></programme>\n' * 3000 + "</tv>"
+    for n, x in (("epg.xml", xml), ("stand.json", json.dumps({"adresse": t.PLATZ + "epg.xml.gz"})), ("logos.txt", t.PLATZ + "logos/a.png\n"), ("daten/jetzt.json", "{}"), ("daten/sender/a.json", "[]")):
+        with open(os.path.join(o, *n.split("/")), "w", encoding="utf-8", newline="\n") as f: f.write(x)
+    with gzip.open(os.path.join(o, "epg.xml.gz"), "wb") as f: f.write(xml.encode())
+    t.teile_schreiben(o)
+    open(os.path.join(o, "fertig"), "w").close()
+    return xml
+
+class Zuhause(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.xml = stand(int(time.time()) - 60)
+        t.port = lambda: cls.s.server_port
+        cls.s = t.Server(("127.0.0.1", 0), t.Seite); t.Seite.dienst = cls.d = t.Dienst()
+        threading.Thread(target=cls.s.serve_forever, daemon=True).start()
+    @classmethod
+    def tearDownClass(cls):
+        cls.s.shutdown(); cls.s.server_close(); shutil.rmtree(ORDNER, ignore_errors=True)
+    def hole(self, pfad, host="192.168.1.20:8787", art="GET", **kopf):
+        c = http.client.HTTPConnection("127.0.0.1", self.s.server_port, timeout=10)
+        c.request(art, pfad, headers={"Host": host, **{k.replace("_", "-"): v for k, v in kopf.items()}}); r = c.getresponse(); x = r.read(); c.close()
+        return r.status, x, r.headers
+
+    def test_adresse_steckt_in_der_datei(self):
+        for host in ("192.168.1.20:8787", "raspberrypi.local:9000", "[fd00::1]:8787"):
+            soll = self.xml.replace(t.PLATZ, f"http://{host}/").encode()
+            code, x, k = self.hole("/epg.xml.gz", host); self.assertEqual((code, gzip.decompress(x)), (200, soll))
+            d = zlib.decompressobj(31); self.assertEqual(d.decompress(x), soll); self.assertTrue(d.eof); self.assertEqual(d.unused_data, b"")      # ein einziges Stück, das versteht jeder Fernseher
+            self.assertEqual(int(k["Content-Length"]), len(x)); self.assertEqual(self.hole("/epg.xml", host)[1], soll)
+        self.assertEqual(self.hole("/logos.txt")[1], b"http://192.168.1.20:8787/logos/a.png\n")
+        self.assertIn(b"http://localhost:", self.hole("/logos.txt", 'boese"><script>')[1])
+    def test_seite(self):
+        code, x, _ = self.hole("/"); self.assertEqual(code, 200); self.assertIn(b"const LOKAL = '1' === '1'", x); self.assertNotIn(b"__ADRESSE__", x)
+        for p in ("/schrift.css", "/logo.svg", "/daten/jetzt.json", "/daten/sender/a.json", "/stand.json", "/logos/zdf.png"): self.assertEqual(self.hole(p)[0], 200, p)
+        code, x, k = self.hole("/epg.xml.gz", art="HEAD"); self.assertEqual((code, x), (200, b"")); self.assertGreater(int(k["Content-Length"]), 100)
+        self.assertEqual(self.hole("/epg.xml.gz", If_Modified_Since=k["Last-Modified"])[0], 304)
+    def test_nichts_fremdes(self):
+        for p in ("/../sender.json", "/..%2f..%2fetc/passwd", "/logos/..%2f..%2fsender.json", "/einstellungen.json", "/protokoll.txt", "/daten/..%2ffertig", "/logos/%2e%2e/%2e%2e/einstellungen.json", "/logos/..%5c..%5csender.json",
+                  "/c:/windows/win.ini", "/.git/config", "/werkzeug/bauen.py", "/logos//etc/hosts.txt", "/%00.html"): self.assertEqual(self.hole(p)[0], 404, p)
+    def test_knoepfe(self):
+        self.assertEqual(self.hole("/lokal/erneuern", art="POST")[0], 403)                                             # ohne eigene Kopfzeile
+        self.assertEqual(self.hole("/lokal/erneuern", "boese-seite.com", "POST", X_TVChill="1")[0], 403)               # fremder Name
+        self.assertFalse(self.d.sofort.is_set())
+        self.assertEqual(self.hole("/lokal/erneuern", art="POST", X_TVChill="1")[0], 200); self.assertTrue(self.d.sofort.is_set()); self.d.sofort.clear()
+        self.assertEqual(self.hole("/lokal/gibtsnicht", art="POST", X_TVChill="1")[0], 404)
+        alt, t.DOCKER = t.DOCKER, True
+        try: self.assertEqual(self.hole("/lokal/beenden", art="POST", X_TVChill="1")[0], 403)
+        finally: t.DOCKER = alt
+    def test_lage(self):
+        x = json.loads(self.hole("/lokal.json", "192.168.1.20:8787")[1]); self.assertEqual((x["lokal"], x["adresse"]), (1, "http://192.168.1.20:8787/")); self.assertGreater(x["stand"], 0)
+        alt, t.heim_ip = t.heim_ip, lambda: ""
+        try:
+            self.assertEqual(json.loads(self.hole("/lokal.json", "localhost:8787")[1])["adresse"], "")
+            t.heim_ip = lambda: "192.168.178.20"
+            self.assertEqual(json.loads(self.hole("/lokal.json", "localhost:8787")[1])["adresse"], f"http://192.168.178.20:{self.s.server_port}/")
+        finally: t.heim_ip = alt
+    def test_plan(self):
+        for i in range(40):
+            n = t.datetime.fromtimestamp(self.d.plan()); self.assertIn(n.hour, (4, 5)); self.assertGreater(n.timestamp(), time.time() + 7 * 3600); self.assertLess(n.timestamp(), time.time() + 33 * 3600)
+        alt, t.staende = t.staende, lambda: []
+        try: self.assertEqual(self.d.plan(), 0)
+        finally: t.staende = alt
+    def test_fehler_und_aufraeumen(self):
+        for n in (100, 200, 300): stand(n)
+        os.makedirs(os.path.join(ORDNER, "stand", "400")); os.makedirs(os.path.join(ORDNER, "stand", "meins"), exist_ok=True)
+        alt, t.subprocess.Popen = t.subprocess.Popen, lambda *a, **k: type("P", (), {"wait": lambda s, x=0: 2, "poll": lambda s: 2})()
+        try: self.d.einmal()
+        finally: t.subprocess.Popen = alt
+        self.assertIn("zu wenig Programm", self.d.fehler); self.assertFalse(self.d.laeuft); self.assertAlmostEqual(self.d.naechstes, time.time() + 600, delta=5)
+        self.assertEqual(sorted(os.listdir(os.path.join(ORDNER, "stand"))), sorted(["300", "meins", os.path.basename(t.staende()[0])]))      # Unbekanntes bleibt liegen
+        self.assertEqual(self.hole("/epg.xml.gz")[0], 200)
+        self.d.fehler, self.d.versuche = "", 0
+    def test_mitstarten(self):
+        if os.name == "nt" and not os.environ.get("CI"): self.skipTest("fasst die Registrierung nicht an")
+        alt = {k: os.environ.get(k) for k in ("HOME", "XDG_CONFIG_HOME")}
+        os.environ["HOME"] = os.path.join(ORDNER, "heim"); os.environ.pop("XDG_CONFIG_HOME", None)
+        try:
+            self.assertIs(t.autostart_ist_an(), False); t.autostart(True); self.assertIs(t.autostart_ist_an(), True)
+            if os.name != "nt":
+                with open(t.autostart_datei(), encoding="utf-8") as f: self.assertIn("--dienst", f.read())
+            t.autostart(False); t.autostart(False); self.assertIs(t.autostart_ist_an(), False)
+        finally:
+            for k, v in alt.items(): os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    def test_anschluss_belegt(self):
+        s = t.oeffne_server(); self.assertIsNone(s)                      # läuft schon: kein zweites Mal starten
+        t.merke(port=1234); self.assertEqual(t.einstellungen()["port"], 1234)
+        with open(os.path.join(ORDNER, "einstellungen.json"), "w") as f: f.write("kaputt")
+        self.assertEqual(t.einstellungen(), {})
+
+if __name__ == "__main__": unittest.main()

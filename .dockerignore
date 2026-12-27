@@ -1,0 +1,9 @@
+*
+!sender.json
+!werkzeug
+!seite
+!logos
+!zuhause
+**/__pycache__
+**/Icon?
+**/.DS_Store

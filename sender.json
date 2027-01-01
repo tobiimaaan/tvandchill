@@ -411,6 +411,7 @@
 {"id": "WorldofFreesports.de", "kennung": "worldoffreesports.de", "name": "World of Freesports", "gruppe": "Unterhaltung", "art": "programm", "quellen": [["samsung", "DEBD5000002EW"]], "logo": "world-of-freesports.png"},
 {"id": "DOXX.de", "name": "DOXX", "gruppe": "Unterhaltung", "art": "keins", "hinweis": "Für diesen Sender ist kein Programm verfügbar.", "titel": "Kein Programm verfügbar", "schild": 1, "logo": "doxx.png"},
 {"id": "VevoSchlagerPop.de", "kennung": "vevoschlagerpop.de", "name": "Vevo Schlager Pop", "gruppe": "Unterhaltung", "art": "programm", "quellen": [["samsung", "DEBC21000022L"], ["freeepg", "vevoschlagerpop.de", 1]], "logo": "vevo-schlager-pop.png"},
+{"id": "TELEGOLD.de", "kennung": "tvchill.TELEGOLD.de", "name": "TELE GOLD", "alias": ["TELEGOLD"], "gruppe": "Unterhaltung", "art": "programm", "quellen": [["epgshareCH", "TELEGOLD.ch"]], "logo": "telegold.png"},
 {"id": "MTV.de", "kennung": "mtvgermany.de", "name": "MTV", "alias": ["MTV Germany"], "gruppe": "Musik", "art": "programm", "quellen": [["freeepg", "MTV.de"], ["epgshareCH", "MTV.ch"], ["epgshareAT", "MTV.at"], ["iptvepg", "MTV.de"]], "infos": [["epgshareDE", "MTV.de"]], "logo": "mtv.png"},
 {"id": "MTV+.de", "name": "MTV+", "gruppe": "Musik", "art": "keins", "hinweis": "Für diesen Sender ist kein Programm verfügbar.", "titel": "Kein Programm verfügbar", "logo": "mtv-plus.png"},
 {"id": "MTVLoveMusic.de", "name": "MTV Love Music", "gruppe": "Musik", "art": "dauer", "hinweis": "Musikvideos von MTV rund um die Uhr.", "titel": "MTV Love Music", "logo": "mtv-love-music.png"},

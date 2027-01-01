@@ -193,6 +193,7 @@ ERKLAERT = {
 # ---------------------------------------------------------------- Ligen, Turniere und Sendungen
 
 SENDUNGEN = _tabelle(
+    (r"^danke - ralph siegel", "Eine Sendung zu Ehren von Ralph Siegel. Er hat viele Schlager geschrieben, auch „Ein bißchen Frieden“. Damit gewann Nicole 1982 den Eurovision Song Contest."),
     (r"^gearing up", "Außergewöhnliche Motorsport-Rennen aus aller Welt."), (r"this is hockey", "Eine Doku-Reihe über Eishockey in Lateinamerika und der Karibik."), (r"faces of european hockey", "Geschichten aus dem europäischen Eishockey: Spieler, Vereine und ihre Fans."), (r"weird nhl", "Verrückte und seltsame Momente aus der Eishockey-Liga NHL."), (r"meet the prospects", "Junge Eishockey-Talente, die bald in der NHL spielen wollen, stellen sich vor."),
     (r"ambri total", "Geschichten über den Schweizer Eishockey-Verein HC Ambrì-Piotta."), (r"reto berra", "Ein Porträt des Schweizer Eishockey-Torwarts Reto Berra."), (r"alina müller", "Ein Porträt der Schweizer Eishockey-Spielerin Alina Müller."), (r"nhl: series rewind", "Rückblick auf spannende Playoff-Serien aus der Eishockey-Liga NHL."), (r"^pentathlon|modern pentathlon", "Moderner Fünfkampf: fünf ganz verschiedene Sportarten in einem Wettkampf."),
     # Werbung und Pausen

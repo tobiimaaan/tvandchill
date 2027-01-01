@@ -98,6 +98,7 @@ def aus_text(t: str):
     if m := re.search(r"(?:^|[\s(])(?:Folge|Episode|Ep\.)\s*(\d{1,5})(?!\d*\s*/\s*\d)\b", t): return _gut(None, m[1]), t
     return None, t
 
+WERBUNG = re.compile(r"teleshopping|dauerwerbesendung|werbesendung|verkaufssendung", re.I)
 def ordnen(p: dict) -> dict:
     """Angaben aus Titel und Folgentitel herausziehen und Doppeltes streichen."""
     f, rest = aus_text(p["t"])
@@ -117,6 +118,7 @@ def ordnen(p: dict) -> dict:
         if re.fullmatch(r"[\d\s/.:,()-]*", u) or re.fullmatch(r"\d+\. Staffel|Staffel \d+", u): u = ""
         if NUR_DATUM.fullmatch(u) and not re.search(r"vor \d+ Jahren", p["t"]): u = ""      # Tagesschau „vom 13.12.2016“ läuft heute
         if u and kern(u) != kern(p["t"]): p["u"] = u[:160]
+    if WERBUNG.fullmatch(p["t"]): p.pop("l", ""), p.pop("j", "")      # „Teleshopping, Indien 2002“: Land und Jahr sind da immer geraten
     return p
 
 

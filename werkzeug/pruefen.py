@@ -110,6 +110,7 @@ class Einzelheiten(unittest.TestCase):
         for u, soll in (("vom 13.12.2016, 09:00 Uhr", None), ("vom 26.12.2026, 12:25:00 Uhr", None), ("Meine Schmusedecke: \\", None), ("Folge 1: Folge 1: Tim Fischer", "Folge 1: Tim Fischer"), ("Staffel 2", None), ("Der Fall vom 13.12.2016", "Der Fall vom 13.12.2016")):
             self.assertEqual(ez.ordnen({"t": "Sendung", "u": u}).get("u"), soll, u)
         self.assertEqual(ez.ordnen({"t": "Tagesschau vor 20 Jahren", "u": "vom 27.12.2006"})["u"], "vom 27.12.2006")
+        self.assertEqual(ez.ordnen({"t": "Teleshopping", "l": "Indien", "j": "2002", "d": "Neues"}), {"t": "Teleshopping", "d": "Neues"}); self.assertEqual(ez.ordnen({"t": "Bel Ami 2000", "l": "Österreich", "j": "1966"})["j"], "1966")
     def test_gleiche_sendung(self):
         for a, c in (("Navy CIS", "Navy CIS: Der Fall"), ("Tatort: Dann sind wir Helden", "Tatort"), ("Die Simpsons", "DIE SIMPSONS")): self.assertTrue(ez.gleiche_sendung(a, c), (a, c))
         for a, c in (("Tatort: A geht um", "Tatort: Der Stille"), ("ZIB", "Wetter"), ("", "x"), ("Es", "Espresso")): self.assertFalse(ez.gleiche_sendung(a, c), (a, c))

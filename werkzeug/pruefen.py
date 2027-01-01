@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für TV&Chill.
 Ohne Angabe: Rechenregeln und sender.json prüfen.  Mit --datei: eine fertige epg.xml.gz prüfen."""
-import argparse, copy, gzip, json, os, re, sys, tempfile, unittest
+import argparse, copy, gzip, io, json, os, re, sys, tempfile, unittest
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bauen as b
 import einzelheiten as ez
 import fakten
+import texte
 import uebertragung as ut
 HIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 H = 3600
@@ -269,6 +270,69 @@ class LiveOderReplay(unittest.TestCase):
         a = [ut.zurueck(p(1, 2, "Replay PL: A City - B United, 3. Spieltag")), ut.zurueck(p(2, 3, "Replay: HV71 - Örebro"))]
         self.assertEqual([x["t"] for x in a], ["PL: A City - B United, 3. Spieltag", "HV71 - Örebro"]); self.assertEqual(self.titel((a,))[0], ["Replay PL: A City - B United, 3. Spieltag", "Replay: HV71 - Örebro"])
 
+class Texte(unittest.TestCase):
+    """Jede Sendung bekommt einen Text auf Deutsch, und zwar einen, der stimmt"""
+    UK, US, DE = ({"id": x, "name": n, "gruppe": g, "art": "programm", **({"land": l} if l else {})} for x, n, g, l in (("a", "Sky Sports Mix", "Sport England", "UK"), ("b", "ESPN", "Sport USA", "US"), ("c", "ZDF", "Allgemein", "")))
+    def text(self, s, t, **k):
+        x = p(1, 2, t, **k); texte.untertitel(x) if s.get("land") in b.ENGLISCH else None
+        texte.eindeutschen([s], {s["id"]: [x]}); texte.ergaenzen([s], {s["id"]: [x]}); return x
+    def test_alle_tabellen_sind_deutsch(self):
+        saetze = [z for t in (texte.SENDUNGEN, texte.DEUTSCHE, texte.HINWEISE, texte.GENRE) for x in t for z in x[1:]] + [x[2] for x in texte.KANAL if len(x) > 2] + list(texte.ERKLAERT.values())
+        self.assertGreater(len(saetze), 300)
+        for z in saetze: self.assertRegex(z, r"^[A-ZÄÖÜ0-9„].*[.!?“]$"); self.assertNotRegex(z, r"  |\.\.|IPTV"); self.assertNotRegex(z, r"\b(the|and|with|from|live coverage)\b")
+    def test_englisch_wird_deutsch(self):
+        x = self.text(self.UK, "Live: Premier League", u="Arsenal v Everton", d="Live coverage of the match from the Emirates Stadium.", k=["Soccer"])
+        self.assertEqual(x["u"], "Arsenal - Everton"); self.assertIn("Arsenal gegen Everton", x["d"]); self.assertIn("höchste Liga in England", x["d"]); self.assertNotIn("coverage", x["d"])
+        x = self.text(self.US, "College Football", d="The Army Black Knights take on the Virginia Tech Hokies in the Military Bowl."); self.assertEqual(x["u"], "Army Black Knights - Virginia Tech Hokies"); self.assertIn("Army Black Knights gegen Virginia Tech Hokies", x["d"])
+        for u, soll in (("Round 12: Ireland v Wales", "Runde 12: Irland - Wales"), ("India Women v New Zealand Women - 2nd ODI", "Indien Frauen - Neuseeland Frauen - 2. ODI"), ("Brazil", "Brasilien"), ("Ireland Lions v Leinster", "Ireland Lions - Leinster")): self.assertEqual(self.text(self.UK, "Rugby", u=u)["u"], soll)
+        self.assertIn("Giants gegen Lions.", self.text(self.US, "NFL Football", u="Giants vs Lions -- Week 12")["d"])
+        self.assertEqual(self.text(self.UK, "Rugby", d="Das ist schon ein deutscher Text über das Spiel.")["d"], "Das ist schon ein deutscher Text über das Spiel.")
+    def test_kein_englischer_satz_unter_dem_titel(self):
+        for u in ("A look back at the best of the recent action from the top flight", "Coverage of the NFL Network show that switches between today's games", "Twice a runner-up, Nathan Outteridge returns to fight for SailGP's biggest prize"): self.assertNotIn("u", self.text(self.UK, "Rugby", u=u))
+        for u in ("Landscaping a Home with a Nod to Automotive", "The Best of Both Worlds"): self.assertEqual(self.text(self.UK, "Rugby", u=u)["u"], u)
+    def test_kein_kampf_wo_keiner_ist(self):
+        for t, u in (("Truck U", "Truck U - Patina C-10"), ("Graveyard Carz", "Commando Cuda vs Magnum Force"), ("Lewis Moody v MND", ""), ("NFL Football", "TBA vs. TBA"), ("GOLF Films", "Hogan - Perfection")): self.assertNotIn("gegen", self.text(self.US, t, u=u)["d"].split(".")[0], t)
+        self.assertNotIn("gegen", self.text(self.US, "Frankly Hockey", d="Insider Frank Seravalli and host John Buccigross team up for a daily show on all things hockey.")["d"])
+        self.assertEqual(self.text(self.US, "Truck U", u="Truck U - Patina C-10")["u"], "Patina C-10"); self.assertNotIn("u", self.text(self.US, "Cafe Racer", u="Cafe Racer 210"))
+    def test_richtige_sportart(self):
+        boxen = {**self.US, "name": "DAZN Ringside", "gruppe": "Kampfsport"}
+        self.assertIn("Boxen: Miller gegen Ibeh.", self.text(boxen, "Miller vs Ibeh")["d"]); self.assertNotIn("Tennis", self.text({**boxen, "name": "Fight Network"}, "ISKA 2026: US Open - Part 2/3")["d"])
+        self.assertNotIn("Actionsport", self.text({**self.DE, "name": "World of Freesports"}, "World Rowing Shanghai Sprints 2026")["d"]); self.assertNotIn("E-Sport", self.text({**self.DE, "name": "World of Freesports"}, "WORLD OF FREESPORTS 2026")["d"])
+        self.assertNotIn("höchste Liga", self.text(self.UK, "Premier League 2")["d"])
+    def test_deutsche_sender_behalten_ihren_text(self):
+        self.assertEqual(self.text(self.DE, "Irgendwas", d="The old text")["d"], "The old text")
+        a, c = p(1, 2, "Young Sheldon", f=[2, 6, 0], d="Sheldon hat einen Plan, und der geht gründlich schief."), p(5, 6, "Young Sheldon", f=[2, 6, 0])
+        texte.ergaenzen([self.DE, {**self.DE, "id": "d"}], {"c": [a], "d": [c]}); self.assertEqual(c["d"], a["d"])      # dieselbe Folge läuft anderswo mit Text
+    def test_italienisch_auf_schweizer_sendern(self):
+        ch = {"id": "e", "name": "MySports 10", "gruppe": "Schweiz", "land": "CH", "art": "programm"}
+        x = self.text(ch, "Ciclismo: CRO Race 2025", d="La 10ª edizione della CRO Race mette in mostra le bellezze della Croazia."); self.assertEqual(x["t"], "Radsport: CRO Race 2025"); self.assertTrue(texte.ist_deutsch(x["d"]), x)
+        for t in ("Reto Berra - La rockstar tra l'outsider", "Roger Federer - Der Maestro"): self.assertNotIn("gegen", self.text(ch, t)["d"])
+        self.assertIn("HC Davos gegen La Chaux-de-Fonds", self.text(ch, "Eishockey: HC Davos - La Chaux-de-Fonds")["d"])
+        for d in ("Route: La Punt / Zuoz / Château de Tarasp / Scuol", "Eredivisie, 17. Spieltag - Deutsch/Englisch.", "Der Gast kommt aus The Hague."): self.assertEqual(self.text(ch, "Sport", d=d)["d"], d)
+    def test_nie_leer(self):
+        for s in (self.UK, self.US, self.DE, {**self.DE, "name": "Xyz TV"}):
+            for t in ("Qwertz", "-", "123", "Wonka", "A vs. B", "Live", "Replay: X"): self.assertTrue(texte.ist_deutsch(self.text(s, t)["d"]), (s["name"], t))
+    def test_hinweise(self):
+        self.assertEqual(texte.hinweis({"name": "X", "hinweis": "Eigener Hinweis."}), "Eigener Hinweis."); leer = "Für diesen Sender ist kein Programm verfügbar."
+        self.assertEqual(texte.hinweis({"name": "Xyzabc"}), leer)
+        for n, g in (("Sky Sport Premier League", "Sport"), ("Sky Sports Action", "Sport England"), ("Premier Sports 1", "Sport England")): self.assertEqual(texte.hinweis({"id": "x", "name": n, "gruppe": g, "art": "programm"}), leer, n)
+        self.assertIn("Actionfilme", texte.hinweis({"id": "x", "name": "Sky Cinema Action", "gruppe": "Film", "art": "programm"}))
+
+class EnglischeQuellen(unittest.TestCase):
+    XML = b'<tv><channel id="a&amp;b"/><programme start="20261227100000 +0000" stop="20261227110000 +0000" channel="a&amp;b"><title>Live: Ja &amp; Nein</title><premiere/></programme>' \
+          b'<programme channel="weg" start="20261227100000 +0000" stop="20261227110000 +0000"><title>Nein</title></programme><programme channel="a&amp;b" start="20261227110000 +0000"><title>kaputt</programme>' \
+          b'<programme channel="a&amp;b" start="20261227120000 +0000" stop="20261227130000 +0000"><title>Alter Kampf</title><premiere/></programme></tv>'
+    def test_nur_gesuchte(self):
+        self.assertEqual([x.findtext("title") for x in b.einzelne(io.BytesIO(self.XML), {"a&b"})], ["Live: Ja & Nein", "Alter Kampf"])
+    def test_premiere_heisst_dort_nicht_live(self):
+        with tempfile.TemporaryDirectory() as o:
+            with open(os.path.join(o, "x.xml"), "wb") as f: f.write(self.XML)
+            d, fehler = b.lies_quelle(os.path.join(o, "x.xml"), {"a&b"}, T0, T0 + 24 * H, schnell=True)
+        self.assertEqual(fehler, ""); self.assertEqual([x.get("w", "") for x in d["a&b"]], ["L", ""])
+    def test_namen(self):
+        self.assertEqual(b.namen({"name": "ESPN", "land": "US"}), ["ESPN", "USA | ESPN", "US | ESPN"]); self.assertIn("DE | ZDF", b.namen({"name": "ZDF"}))
+        self.assertIn("SH | 3+", b.namen({"name": "3+", "land": "CH"}))
+
 LISTE = os.path.join(HIER, "sender.json")      # mit --sender eine andere
 
 class Senderliste(unittest.TestCase):
@@ -279,6 +343,7 @@ class Senderliste(unittest.TestCase):
         for s in self.s:
             for k in ("id", "name", "gruppe", "art"): self.assertTrue(s.get(k), s)
             self.assertIn(s["art"], ("programm", "haupt", "event", "dauer", "keins", "film"))
+            self.assertIn(s.get("land", "AT"), b.LAENDER, s["name"])
             if s["art"] in ("programm", "haupt"): self.assertTrue(s.get("quellen"), s["name"])
             for x in s.get("quellen", []) + s.get("infos", []): self.assertIn(x[0], b.QUELLEN); self.assertTrue(x[1]); self.assertLessEqual(len(x), 3)
     def test_eindeutig(self):
@@ -313,6 +378,7 @@ def datei_pruefen(pfad: str) -> int:
             n += 1; c = el.get("channel"); s, e = b.lies_zeit(el.get("start")), b.lies_zeit(el.get("stop"))
             if c not in ids: fehler.append(f"Unbekannter Sender {c}")
             if not el.findtext("title"): fehler.append(f"Sendung ohne Titel bei {c}")
+            if not el.findtext("desc"): fehler.append(f"Sendung ohne Beschreibung bei {c}: {el.findtext('title')}")
             if e <= s: fehler.append(f"Ende vor Anfang bei {c}")
             if s < letzte.get(c, 0): fehler.append(f"Überlappung bei {c} um {el.get('start')}")
             letzte[c] = e; abdeckung[c] += max(0, min(e, jetzt + 24 * H) - max(s, jetzt)) / H; el.clear()

@@ -19,10 +19,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape, quoteattr
+from html import unescape
 from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import einzelheiten as ez
 import fakten
+import texte
 import uebertragung as ut
 from einzelheiten import falten, kern
 
@@ -35,7 +37,19 @@ QUELLEN = {
     "epgshareCH": ("EPGShare Schweiz",   "https://epgshare01.online/epgshare01/epg_ripper_CH1.xml.gz"),
     "pluto":      ("Pluto TV",           "https://i.mjh.nz/PlutoTV/de.xml.gz"),
     "samsung":    ("Samsung TV Plus",    "https://i.mjh.nz/SamsungTVPlus/de.xml.gz"),
+    "iptvAT":     ("IPTV-EPG Österreich", "https://iptv-epg.org/files/epg-at.xml.gz"),
+    "iptvCH":     ("IPTV-EPG Schweiz",   "https://iptv-epg.org/files/epg-ch.xml.gz"),
+    "iptvUK":     ("IPTV-EPG England",   "https://iptv-epg.org/files/epg-uk.xml.gz"),
+    "epgshareUK": ("EPGShare England",   "https://epgshare01.online/epgshare01/epg_ripper_UK1.xml.gz"),
+    "epgshareIE": ("EPGShare Irland",    "https://epgshare01.online/epgshare01/epg_ripper_IE1.xml.gz"),
+    "epgshareUS": ("EPGShare USA",       "https://epgshare01.online/epgshare01/epg_ripper_US2.xml.gz"),
+    "epgshareCA": ("EPGShare Kanada",    "https://epgshare01.online/epgshare01/epg_ripper_CA2.xml.gz"),
+    "plexUS":     ("Plex USA",           "https://epgshare01.online/epgshare01/epg_ripper_PLEX1.xml.gz"),
+    "samsungUS":  ("Samsung TV Plus USA", "https://i.mjh.nz/SamsungTVPlus/us.xml.gz"),
 }
+# Große Dateien, aus denen nur wenige Sender gebraucht werden: Der Rest wird übersprungen, das geht zehnmal so schnell.
+# Sie zählen auch nicht mit, wenn es darum geht, welche Folge welchen Titel hat
+NUR_EINZELNE = {"iptvAT", "iptvCH", "iptvUK", "epgshareUK", "epgshareIE", "epgshareUS", "epgshareCA", "plexUS", "samsungUS"}
 # Zählt Folgen oft eins zu hoch. Die Nummern werden erst geprüft (siehe Folgenwissen)
 UNSICHERE_FOLGEN = {"epgshareDE"}
 # Gleiches Programm wie FreeEPG, aber mit Folge, Paarung und Mitwirkenden: Die kommen bei FreeEPG dazu. Fällt FreeEPG aus, springt sie ganz ein
@@ -45,11 +59,12 @@ MAX_DAUER = 120                                  # Sekunden je Versuch
 TAGE_VOR, TAGE_ZURUECK = 8, 1
 TOLERANZ = 5 * 60
 ZU_LANG = 6 * 3600                               # meist ein falsches Ende: kommt erst dran, wenn keine andere Quelle etwas weiß
-RESTE = re.compile(r"\s*\(Senderinfo\)\.?|^Infos zur Serie:\s*\.?\s*|Für diesen Beitrag liegen keine weiteren Informationen vor\.?")
+RESTE = re.compile(r"\s*\(Senderinfo\)\.?|^Infos zur Serie:\s*\.?\s*|Für diesen Beitrag liegen keine weiteren Informationen vor\.?|^No Description Info\.?$")
 # Titel, hinter denen keine echte Sendung steckt
 PLATZHALTER = re.compile(
     r"sendepause|station off air|sendeschluss|momentan kein programm|kein(e)? (programm|sendung|übertragung|information)"
-    r"|aktuell keine .*sendung|\(lang=\)$|no (programme|program|information|data)\b|\bprogramming$|^d\+ event$|to be announced|^tba$", re.I)
+    r"|aktuell keine .*sendung|\(lang=\)$|no (programme|program|information|data)\b|\bprogramming$|^d\+ event$|to be announced|^tba$"
+    r"|^(channel )?off air$|^no (event|game|fixture)s? today|^sign(ing)? off$|^this is (tnt sports|ultra hd)|^welcome to tnt sports box office|programmes coming soon|^upcoming - mlb|^local origination$|^kein geplantes event", re.I)
 
 
 # ---------------------------------------------------------------- Hilfen
@@ -120,12 +135,33 @@ def oeffne(pfad: str):
         while f.peek(2)[:2] == b"\x1f\x8b": f = gzip.GzipFile(fileobj=f, mode="rb")
         yield f
 
-def lies_quelle(pfad: str, gesucht: set[str], von: int, bis: int, wissen: ez.Folgenwissen | None = None, unsicher: bool = False) -> tuple[dict, str]:
+def einzelne(f, gesucht: set[str]):
+    """Nur die Sendungen der gesuchten Sender, ohne den Rest der Datei auszuwerten."""
+    rest = b""
+    while block := f.read(1 << 20):
+        *teile, rest = (rest + block).split(b"</programme>")
+        if len(rest) > 1 << 24: raise ValueError("Datei ist kein Fernsehprogramm")
+        for x in teile:
+            x = x[max(x.rfind(b"<programme"), 0):]
+            if (m := re.search(rb"""\schannel=["']([^"'>]*)["']""", x[:400])) and unescape(m[1].decode("utf-8", "replace")) in gesucht:
+                try: yield ET.fromstring(x + b"</programme>")
+                except ET.ParseError: pass               # eine kaputte Sendung kostet nur diese eine
+
+def lies_quelle(pfad: str, gesucht: set[str], von: int, bis: int, wissen: ez.Folgenwissen | None = None, unsicher: bool = False, schnell: bool = False) -> tuple[dict, str]:
     """Nur die gesuchten Sender lesen. Bricht die Datei ab, bleibt das bis dahin Gelesene."""
     prog: dict[str, list] = defaultdict(list)
     fehler, wurzel = "", None
+    def nimm(el, c):
+        s, e = lies_zeit(el.get("start")), lies_zeit(el.get("stop"))
+        t = sauber(el.findtext("title"), 200)
+        if s is not None and t and s < bis and (e is None or e > von):
+            prog[c].append(p := eintrag(el, s, e, t, unsicher, schnell))
+            return p
     try:
         with oeffne(pfad) as f:
+            if schnell:
+                for el in einzelne(f, gesucht): nimm(el, el.get("channel"))
+                return {c: glaetten(p) for c, p in prog.items()}, ""
             for art, el in ET.iterparse(f, events=("start", "end")):
                 if art == "start":
                     if wurzel is None:
@@ -134,12 +170,7 @@ def lies_quelle(pfad: str, gesucht: set[str], von: int, bis: int, wissen: ez.Fol
                 if el.tag == "programme":
                     c = el.get("channel")
                     if c in gesucht:
-                        s, e = lies_zeit(el.get("start")), lies_zeit(el.get("stop"))
-                        t = sauber(el.findtext("title"), 200)
-                        if s is not None and t and s < bis and (e is None or e > von):
-                            p = eintrag(el, s, e, t, unsicher)
-                            prog[c].append(p)
-                            if wissen and not unsicher: wissen.merke(p)
+                        if (p := nimm(el, c)) and wissen and not unsicher: wissen.merke(p)
                     elif wissen and not unsicher and el.find("episode-num") is not None and el.find("sub-title") is not None:
                         wissen.merke(folge_nur(el))      # auch andere Sender verraten, welche Folge welchen Titel hat
                     wurzel.clear()
@@ -161,7 +192,7 @@ def folge_nur(el) -> dict:
     folge_finden(el, p, False)
     return ez.ordnen(p)
 
-def eintrag(el, s, e, t, unsicher: bool = False) -> dict:
+def eintrag(el, s, e, t, unsicher: bool = False, einzeln: bool = False) -> dict:
     p = {"s": s, "e": e, "t": t}
     if x := sauber(el.findtext("sub-title"), 200): p["u"] = x
     if k := ez.arten([sauber(c.text, 40) for c in el.findall("category") if c.text]): p["k"] = k
@@ -176,7 +207,7 @@ def eintrag(el, s, e, t, unsicher: bool = False) -> dict:
         if x.get("system") == "FSK" and (m := re.match(r"\d+", x.findtext("value") or "")): p["fsk"] = int(m[0])
     i = el.find("icon")
     if i is not None and (i.get("src") or "").startswith("https://"): p["b"] = i.get("src")
-    if x := ut.zeichen(t, p.get("u", ""), el.findtext("desc") or "", el.find("premiere") is not None): p["w"] = x
+    if x := ut.zeichen(t, p.get("u", ""), el.findtext("desc") or "", el.find("premiere") is not None and not einzeln): p["w"] = x      # in den englischen Listen heißt „premiere“ nur „neu“
     ez.ordnen(p)
     if x := RESTE.sub("", sauber(el.findtext("desc"))).strip():
         p["d"] = x
@@ -320,7 +351,7 @@ def programm_fuer(s: dict, listen: list, infos: list, von: int, bis: int, wissen
             ende = weiter
         return pausen_benennen(prog, s.get("hinweis", "") if s["art"] == "event" else ""), benutzt
     titel = s.get("titel") or "Kein Programm verfügbar"
-    return hinweis_bloecke(titel, s.get("hinweis") or "Für diesen Sender ist kein Programm verfügbar.", von, bis), []
+    return hinweis_bloecke(titel, texte.hinweis(s), von, bis), []
 
 
 # ---------------------------------------------------------------- Ausgabe
@@ -329,10 +360,13 @@ def programm_fuer(s: dict, listen: list, infos: list, von: int, bis: int, wissen
 # Land davor: „|DE| DAS ERSTE“. Manche Apps lassen das nicht weg und finden „Das Erste“ dann nicht. Deshalb steht jeder
 # Name zusätzlich mit Vorsatz drin, immer nach dem richtigen Namen. Angezeigt wird überall der erste.
 VORSAETZE = ("DE", "AT", "CH", "MAG")
+# Steht bei einem Sender „land“, bekommt er statt dessen nur die Vorsätze dieses Landes. Sonst fände „DE | SKY SPORT F1“ den englischen Sender
+LAENDER = {"AT": ("AT",), "CH": ("SH", "CH"), "UK": ("UK",), "US": ("USA", "US"), "CA": ("CA",), "F1": ("F1",)}
+ENGLISCH = texte.ENGLISCH
 
 def namen(s: dict) -> list[str]:
     n = [s["name"]] + s.get("alias", [])
-    return n + [f"{v} | {x}" for v in VORSAETZE for x in n]
+    return n + [f"{v} | {x}" for v in LAENDER.get(s.get("land"), VORSAETZE) for x in n]
 
 def kennung(s: dict) -> str:
     """Unter dieser Kennung steht der Sender in der fertigen Datei. „id“ bleibt für alles andere."""
@@ -407,7 +441,7 @@ def bauen(a) -> int:
     daten, wissen = {}, ez.Folgenwissen()
     for q in quellen:
         if stand_q[q]["ok"]:
-            daten[q], fehler = lies_quelle(os.path.join(a.zwischen, q + ".xml"), gesucht[q], von, bis, None if q == "letzter" else wissen, q in UNSICHERE_FOLGEN)
+            daten[q], fehler = lies_quelle(os.path.join(a.zwischen, q + ".xml"), gesucht[q], von, bis, None if q == "letzter" else wissen, q in UNSICHERE_FOLGEN, q in NUR_EINZELNE)
             if fehler: stand_q[q]["fehler"] = fehler
             if not daten[q]: stand_q[q]["ok"] = False
             stand_q[q]["sender"] = len(daten[q])
@@ -417,6 +451,7 @@ def bauen(a) -> int:
         if stand_q[fuer]["ok"] and not stand_q[fuer].get("fehler"):
             if stand_q[e]["ok"]: ez.anreichern(daten[fuer], daten.pop(e))      # danach nicht mehr gebraucht. Bliebe sie, zählte dieselbe Uhrzeit doppelt
             else: stand_q[e]["ruht"] = True                                    # fehlt sie, fehlen nur Einzelheiten
+    for p in (p for q in NUR_EINZELNE - {"iptvAT", "iptvCH"} for liste in daten.get(q, {}).values() for p in liste): texte.untertitel(p)
     for q in daten: ut.vermerken(q, daten[q], platzhalter)
     for q in UNSICHERE_FOLGEN & daten.keys():
         wissen.vergleiche(daten[q])
@@ -457,13 +492,15 @@ def bauen(a) -> int:
         info[s["id"]] = {"q": benutzt, "bis": letzte, "n": sum(1 for p in prog if not p.get("h")), **({"reserve": 1} if reserve else {})}
 
     zahl = ut.eintragen(sender, programm, gute)
-    print(f"Sport: {zahl['live']} mal Live, {zahl['replay']} mal Replay, {fakten.ergaenzen(programm)} mal eigener Text")
+    deutsch, sport = texte.eindeutschen(sender, programm), fakten.ergaenzen({s["id"]: programm[s["id"]] for s in sender if s.get("land") not in ENGLISCH})
+    print(f"Sport: {zahl['live']} mal Live, {zahl['replay']} mal Replay. Eigener Text: {deutsch} mal statt Englisch, {sport} mal beim Sport, {texte.ergaenzen(sender, programm)} mal, wo gar nichts stand")
 
     # Sicherung: lieber den alten Stand online lassen als eine halbleere Liste veröffentlichen
     soll = [s for s in sender if s["art"] in ("programm", "haupt")]
     da = [s for s in soll if info[s["id"]]["bis"] > jetzt + 6 * 3600]
     print(f"Mit Programm: {len(da)} von {len(soll)}")
-    if len(da) < a.mindest * len(soll):
+    zaehlt = [s for s in soll if s.get("land") not in ENGLISCH] or soll      # fallen nur die Quellen aus England und Amerika aus, geht es für alle anderen weiter
+    if sum(s in da for s in zaehlt) < a.mindest * len(zaehlt):
         print("ABBRUCH: zu wenig Programm gefunden. Der letzte gute Stand bleibt online.", file=sys.stderr)
         return 2
 

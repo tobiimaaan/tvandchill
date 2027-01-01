@@ -35,7 +35,7 @@ NIE_LIVE = re.compile(r"spezial\b(?!-)|\bdoku|highlights|best of|rückblick|revi
 LIGA = [("2bl", r"\b2\. ?(bl\b|(fußball-)?bundesliga)"), ("bl", r"\bbl\b|bundesliga"), ("pl", r"\bpl\b|premier league"), ("cl", r"\bcl\b|\bucl\b|champions league"), ("el", r"\bu?el\b|europa league"), ("del", r"\bdel\b"), ("nfl", r"\bnfl\b")]
 
 def ist_sport(s: dict) -> bool:
-    return s.get("gruppe") == "Sport" or bool(re.search(r"sport|dazn", s["name"], re.I))
+    return bool(re.match(r"(Mehr )?Sport\b|Kampfsport$|Formel 1$", s.get("gruppe", "")) or re.search(r"sport|dazn", s["name"], re.I))
 
 def zeichen(titel: str, unter: str, text: str, premiere: bool) -> str:
     if FOLGT.search(titel): return ""

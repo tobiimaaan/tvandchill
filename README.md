@@ -138,7 +138,7 @@ Gibt es dort einen Punkt für Senderlogos, stell ihn auf „aus dem Programmfüh
 ## Gut zu wissen
 
 - Hier gibt es nur Programmdaten und Logos. Keine Sender, keine Streams, keine Zugänge.
-- Das Programm kommt aus frei zugänglichen Quellen: free-epg.de, epgshare01.online und i.mjh.nz. Die Logos kommen zum großen Teil aus [tv-logo/tv-logos](https://github.com/tv-logo/tv-logos).
+- Das Programm kommt aus frei zugänglichen Quellen: free-epg.de, iptv-epg.org, epgshare01.online und i.mjh.nz. Die Logos kommen zum großen Teil aus [tv-logo/tv-logos](https://github.com/tv-logo/tv-logos).
 - Namen und Logos gehören den jeweiligen Sendern und Anbietern. Dieses Projekt ist privat und gehört zu keinem von ihnen.
 - Du darfst TV&Chill kopieren und für dich anpassen.
 

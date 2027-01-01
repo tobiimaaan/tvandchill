@@ -138,7 +138,9 @@ def ergaenze(p: dict, x: dict, folge: bool = True):
     """Fehlendes aus x übernehmen. Was schon da ist, bleibt. Ohne folge nur, was für die ganze Serie gilt."""
     if not folge: x = {k: v for k, v in x.items() if k in ("k", "l", "fsk")}
     if x.get("d") and len(p.get("d", "")) < 60 and len(x["d"]) > len(p.get("d", "")) + 20: p["d"] = x["d"]
-    if x.get("u") and not p.get("u") and kern(x["u"]) not in kern(p["t"]): p["u"] = x["u"]
+    if x.get("u") and not p.get("u") and kern(x["u"]) not in kern(p["t"]):
+        p["u"] = x["u"]
+        if x.get("gegen"): p["gegen"] = x["gegen"]
     if x.get("f"):
         if not p.get("f"): p["f"] = list(x["f"])
         elif x["f"][1] and (not p["f"][1] and p["f"][0] in (None, x["f"][0]) or not p["f"][0] and p["f"][1] == x["f"][1]): p["f"] = list(x["f"])

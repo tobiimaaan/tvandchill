@@ -135,7 +135,7 @@ def eigene_liste() -> float:
     try: return os.path.getmtime(os.path.join(DATEN, "sender.json"))
     except OSError: return 0
 
-QUELLEN = ("freeepg", "iptvepg", "epgshareDE", "epgshareAT", "epgshareCH", "pluto", "samsung")
+QUELLEN = ("freeepg", "iptvepg", "epgshareDE", "epgshareAT", "epgshareCH", "pluto", "samsung", "iptvAT", "iptvCH", "iptvUK", "epgshareUK", "epgshareIE", "epgshareUS", "epgshareCA", "plexUS", "samsungUS")
 
 def bauwerkzeug():
     """werkzeug/bauen.py, wird erst geladen, wenn es gebraucht wird"""

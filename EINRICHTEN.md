@@ -138,6 +138,7 @@ Alle Sender stehen in `sender.json` unter `"sender"`, in der Reihenfolge, in der
 | `name` | Name des Senders, so wie er in der Fernseher-App heißt. Darf bei keinem anderen Sender als `name` oder `alias` stehen |
 | `alias` | weitere Schreibweisen, damit die Fernseher-App den Sender erkennt. Jede nur einmal in der ganzen Liste |
 | `gruppe` | Bereich in der Übersicht |
+| `land` | darf fehlen, dann ist es ein deutscher Sender. `AT`, `CH`, `UK`, `US`, `CA` oder `F1`: So heißt er in der Datei auch „UK \| Name“ oder „USA \| Name“. Bei `UK`, `US` und `CA` werden englische Texte durch eigene deutsche ersetzt |
 | `art` | `programm` oder `haupt`: hat immer Programm, `quellen` ist Pflicht. `event`: sendet nur bei Übertragungen. `dauer`: Dauerschleife. `film`: Film-Kanal. `keins`: kein Programm bekannt. Andere Werte gibt es nicht |
 | `titel`, `hinweis` | Überschrift und Text, die erscheinen, wenn die Quellen nichts liefern |
 | `logo` | Dateiname in `logos/` |
